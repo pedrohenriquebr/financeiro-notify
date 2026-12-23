@@ -7,9 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Token só precisa ler o repo (upload de artifact usa runtime token, não exige actions: write).
+# contents: write para o commit-back dos PNGs do Roborazzi na main (step gated abaixo).
+# Em PR (inclusive de fork) nenhum step faz push; o token de fork já nasce read-only.
 permissions:
-  contents: read
+  contents: write
 
 # Cancela runs antigos na mesma branch/PR para economizar minutos e evitar builds duplicados.
 concurrency:
@@ -94,6 +95,35 @@ jobs:
       # Testes JVM primeiro (parser + MockWebServer).
       - name: Testes unitários
         run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      # Commit-back dos screenshots reais (Roborazzi grava em docs/screenshots/ durante
+      # os testes). Só em push na main — nunca em PR/fork. [skip ci] evita loop.
+      # Também remove os SVGs antigos e aponta o README para os 3 PNGs reais.
+      - name: Commit-back dos screenshots do Roborazzi
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -f docs/screenshots/principal.svg docs/screenshots/ajustes.svg
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path("README.md")
+          if p.exists():
+              t = p.read_text(encoding="utf-8")
+              t = t.replace("docs/screenshots/principal.svg", "docs/screenshots/principal-conectado.png")
+              t = t.replace("docs/screenshots/ajustes.svg", "docs/screenshots/ajustes.png")
+              if "principal-sem-permissao.png" not in t and "principal-conectado.png" in t:
+                  t = re.sub(r"(!\[[^\]]*\]\(docs/screenshots/principal-conectado\.png\))",
+                             r"\1\n\n![Principal sem permissão](docs/screenshots/principal-sem-permissao.png)", t, count=1)
+              p.write_text(t, encoding="utf-8")
+          PY
+          git add docs/screenshots README.md
+          if git diff --cached --quiet; then
+            echo "Screenshots sem mudança; nada para commitar."
+          else
+            git commit -m "chore: atualizar screenshots do Roborazzi [skip ci]"
+            git push origin HEAD:main
+          fi
 
       # Publica relatórios mesmo quando os testes falham, para diagnóstico.
       - name: Publicar relatórios de teste
