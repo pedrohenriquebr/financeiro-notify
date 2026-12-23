@@ -6,13 +6,7 @@ Aplicativo Android nativo (Kotlin + Jetpack Compose Material 3) de uso pessoal p
 
 ## Telas
 
-> Reproduções fiéis das telas reais do app (layout, textos e cores do código), com dados fictícios de exemplo — nenhum dado real.
->
-> Screenshots reais das telas Compose são gerados por Roborazzi sobre Robolectric (sem emulador) a partir dos testes em `app/src/test/java/com/example/ui/ScreenshotTest.kt`, regenerados a cada `testDebugUnitTest` (`roborazzi.test.record=true` em `gradle.properties`) em `docs/screenshots/principal-conectado.png`, `principal-sem-permissao.png` e `ajustes.png`. **Pendente:** commitar esses PNGs (gerados no CI/local) e remover os SVGs abaixo, que ficam como referência até lá.
-
-| Principal | Ajustes |
-|---|---|
-| ![Tela principal](docs/screenshots/principal-conectado.png) | ![Tela de ajustes](docs/screenshots/ajustes.png) |
+> Screenshots reais das telas Compose, gerados por Roborazzi sobre Robolectric (sem emulador) a partir dos testes em `app/src/test/java/com/example/ui/ScreenshotTest.kt`, com dados fictícios de exemplo — nenhum dado real. O CI regenera e commita os PNGs automaticamente a cada push na main; esta seção é atualizada com as imagens nesse commit.
 
 ## 1. Configuração no Google Cloud (OAuth Android + Drive API)
 
