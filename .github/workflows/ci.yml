@@ -55,17 +55,17 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      # compileSdk/targetSdk 37 é experimental e pode não existir no canal estável do SDK.
+      # compileSdk/targetSdk 36 é experimental e pode não existir no canal estável do SDK.
       # Toleramos a falha do sdkmanager aqui e validamos explicitamente no próximo passo.
-      - name: Instalar Android SDK platform 37 (tolerante)
+      - name: Instalar Android SDK platform 36 (tolerante)
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-37" || true
+          sdkmanager "platforms;android-36" || true
 
-      - name: Verificar disponibilidade da platform 37
+      - name: Verificar disponibilidade da platform 36
         run: |
-          if [ ! -d "${ANDROID_SDK_ROOT}/platforms/android-37" ]; then
-            echo "::error title=compileSdk 37 indisponível::compileSdk/targetSdk 37 não está disponível no canal estável do Android SDK. Correção mínima em app/build.gradle.kts: compileSdk { version = release(36) { minorApiLevel = 0 } } e targetSdk = 36 (ou o estável atual)."
+          if [ ! -d "${ANDROID_SDK_ROOT}/platforms/android-36" ]; then
+            echo "::error title=compileSdk 36 indisponível::compileSdk/targetSdk 36 não está disponível no canal estável do Android SDK. Correção mínima em app/build.gradle.kts: compileSdk { version = release(36) { minorApiLevel = 0 } } e targetSdk = 36."
             exit 1
           fi
 
