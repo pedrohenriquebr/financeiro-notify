@@ -6,7 +6,7 @@ Aplicativo Android nativo (Kotlin + Jetpack Compose Material 3) de uso pessoal p
 
 ## Telas
 
-> Mockups das telas com dados fictícios de exemplo — nenhum dado real.
+> Reproduções fiéis das telas reais do app (layout, textos e cores do código), com dados fictícios de exemplo — nenhum dado real.
 
 | Principal | Ajustes |
 |---|---|
