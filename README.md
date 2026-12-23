@@ -12,7 +12,7 @@ Aplicativo Android nativo (Kotlin + Jetpack Compose Material 3) de uso pessoal p
 
 | Principal | Ajustes |
 |---|---|
-| ![Tela principal](docs/screenshots/principal.svg) | ![Tela de ajustes](docs/screenshots/ajustes.svg) |
+| ![Tela principal](docs/screenshots/principal-conectado.png) | ![Tela de ajustes](docs/screenshots/ajustes.png) |
 
 ## 1. Configuração no Google Cloud (OAuth Android + Drive API)
 
