@@ -597,7 +597,7 @@
     "texto": "Aproveite: guarde seu dinheiro no Porquinho e ganhe ate R$ 50,00 de bonus!",
     "descartada": false,
     "motivoDescarte": null,
-    "valorCentavos": 5000,
+    "valorCentavos": null,
     "moeda": "BRL",
     "sinal": null,
     "tipo": "outro",
@@ -605,6 +605,7 @@
     "estabelecimento": null,
     "revisar": true,
     "motivosRevisao": [
+      "valor_ausente",
       "tipo_desconhecido"
     ]
   }
