@@ -96,27 +96,64 @@ jobs:
       - name: Testes unitários
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
-      # Commit-back dos screenshots reais (Roborazzi grava em docs/screenshots/ durante
-      # os testes). Só em push na main — nunca em PR/fork. [skip ci] evita loop.
-      # Também remove os SVGs antigos e aponta o README para os 3 PNGs reais.
+      # Commit-back dos screenshots reais. O ScreenshotTest grava com caminho
+      # relativo ("../docs/screenshots/..."), cuja resolução depende do working
+      # dir do teste no runner e pode cair FORA do repo — foi o que aconteceu:
+      # a run removeu os SVGs e trocou o README sem nenhum PNG entrar.
+      # Por isso: primeiro localizamos os 3 PNGs onde quer que tenham sido
+      # gravados e copiamos para docs/screenshots/; só com os 3 presentes e
+      # não-vazios removemos SVGs, atualizamos o README e commitamos.
+      # Se faltar algum, o step FALHA sem deletar nem commitar nada.
+      # Só em push na main — nunca em PR/fork. [skip ci] evita loop.
       - name: Commit-back dos screenshots do Roborazzi
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
+          set -euo pipefail
+          mkdir -p docs/screenshots
+          for nome in principal-conectado.png principal-sem-permissao.png ajustes.png; do
+            if [ ! -s "docs/screenshots/$nome" ]; then
+              achado="$(find . .. -maxdepth 6 -type f -name "$nome" -size +0c 2>/dev/null | head -n 1 || true)"
+              if [ -n "$achado" ]; then
+                echo "Screenshot $nome encontrado em $achado; copiando para docs/screenshots/"
+                cp "$achado" "docs/screenshots/$nome"
+              fi
+            fi
+          done
+          faltando=""
+          for nome in principal-conectado.png principal-sem-permissao.png ajustes.png; do
+            [ -s "docs/screenshots/$nome" ] || faltando="$faltando $nome"
+          done
+          if [ -n "$faltando" ]; then
+            echo "::error title=Screenshots do Roborazzi ausentes::PNGs não gerados ou vazios:$faltando. Nada foi deletado nem commitado. Verifique o caminho de saída do ScreenshotTest e o log dos testes."
+            find . .. -maxdepth 6 -type d -name screenshots 2>/dev/null || true
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           rm -f docs/screenshots/principal.svg docs/screenshots/ajustes.svg
-          python3 - <<'PY'
+          python3 - <<'PYEOF'
           import pathlib, re
           p = pathlib.Path("README.md")
           if p.exists():
               t = p.read_text(encoding="utf-8")
-              t = t.replace("docs/screenshots/principal.svg", "docs/screenshots/principal-conectado.png")
-              t = t.replace("docs/screenshots/ajustes.svg", "docs/screenshots/ajustes.png")
-              if "principal-sem-permissao.png" not in t and "principal-conectado.png" in t:
-                  t = re.sub(r"(!\[[^\]]*\]\(docs/screenshots/principal-conectado\.png\))",
-                             r"\1\n\n![Principal sem permissão](docs/screenshots/principal-sem-permissao.png)", t, count=1)
+              bloco = (
+                  "## Telas\n\n"
+                  "> Screenshots reais das telas Compose, gerados por Roborazzi sobre Robolectric "
+                  "(sem emulador) a partir dos testes em `app/src/test/java/com/example/ui/ScreenshotTest.kt`, "
+                  "com dados fictícios de exemplo — nenhum dado real. São regenerados a cada "
+                  "`testDebugUnitTest` e commitados automaticamente pelo CI.\n\n"
+                  "| Principal (conectado) | Principal (sem permissão) | Ajustes |\n"
+                  "|---|---|---|\n"
+                  "| ![Principal conectado](docs/screenshots/principal-conectado.png) "
+                  "| ![Principal sem permissão](docs/screenshots/principal-sem-permissao.png) "
+                  "| ![Ajustes](docs/screenshots/ajustes.png) |\n"
+              )
+              if "## Telas" in t:
+                  t = re.sub(r"## Telas\n.*?(?=\n## )", bloco, t, count=1, flags=re.S)
+              else:
+                  t = bloco + "\n" + t
               p.write_text(t, encoding="utf-8")
-          PY
+          PYEOF
           git add docs/screenshots README.md
           if git diff --cached --quiet; then
             echo "Screenshots sem mudança; nada para commitar."
