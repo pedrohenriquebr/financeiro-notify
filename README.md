@@ -6,11 +6,11 @@ Aplicativo Android nativo (Kotlin + Jetpack Compose Material 3) de uso pessoal p
 
 ## Telas
 
-> Reproduções fiéis das telas reais do app (layout, textos e cores do código), com dados fictícios de exemplo — nenhum dado real.
+> Screenshots reais das telas Compose, gerados por Roborazzi sobre Robolectric (sem emulador) a partir dos testes em `app/src/test/java/com/example/ui/ScreenshotTest.kt`, com dados fictícios de exemplo — nenhum dado real. São regenerados a cada `testDebugUnitTest` (`roborazzi.test.record=true` em `gradle.properties`).
 
-| Principal | Ajustes |
-|---|---|
-| ![Tela principal](docs/screenshots/principal.svg) | ![Tela de ajustes](docs/screenshots/ajustes.svg) |
+| Principal (conectado) | Principal (sem permissão) | Ajustes |
+|---|---|---|
+| ![Tela principal conectada](docs/screenshots/principal-conectado.png) | ![Tela principal sem permissão](docs/screenshots/principal-sem-permissao.png) | ![Tela de ajustes](docs/screenshots/ajustes.png) |
 
 ## 1. Configuração no Google Cloud (OAuth Android + Drive API)
 
