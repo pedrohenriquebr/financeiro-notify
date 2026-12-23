@@ -1,0 +1,38 @@
+package com.example
+
+import android.content.Context
+import com.example.data.AppDatabase
+import com.example.data.AppPreferencesStore
+import com.example.data.CaptureRepository
+import com.example.data.FinanceiroDao
+import com.example.sync.DriveApiClient
+import com.example.sync.DriveAuthManager
+import com.example.sync.SyncEngine
+import com.example.sync.SyncScheduler
+
+/**
+ * Injeção de dependências manual (sem Hilt/Dagger).
+ */
+class AppContainer(context: Context) {
+  private val appContext = context.applicationContext
+
+  val database: AppDatabase = AppDatabase.criar(appContext)
+  val dao: FinanceiroDao = database.financeiroDao()
+  val preferencesStore: AppPreferencesStore = AppPreferencesStore(appContext)
+  val syncScheduler: SyncScheduler = SyncScheduler(appContext)
+  val driveAuthManager: DriveAuthManager = DriveAuthManager(appContext)
+  val driveApiClient: DriveApiClient = DriveApiClient()
+
+  val captureRepository: CaptureRepository = CaptureRepository(
+    dao = dao,
+    prefs = preferencesStore,
+    onRecordSaved = { syncScheduler.enqueueAfterCapture() },
+  )
+
+  val syncEngine: SyncEngine = SyncEngine(
+    dao = dao,
+    prefs = preferencesStore,
+    tokenProvider = driveAuthManager,
+    driveApi = driveApiClient,
+  )
+}

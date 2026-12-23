@@ -1,0 +1,6 @@
+{
+  "name": "Financeiro Notificações",
+  "description": "Captura notificações bancárias (Inter, Itaú e Contabilizei Bank) e exporta prévias em JSON para o Google Drive.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

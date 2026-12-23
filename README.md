@@ -1,11 +1,129 @@
-<div align="center">
+# Financeiro Notificações
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Aplicativo Android nativo (Kotlin + Jetpack Compose Material 3) de uso pessoal para capturar notificações de transações dos bancos **Inter**, **Itaú** e **Contabilizei Bank**, filtrá-las localmente e exportá-las em JSON para uma pasta do Google Drive do usuário.
 
-  <h1>Built with AI Studio</h2>
+> **Importante:** as notificações são apenas uma prévia. O extrato oficial importado posteriormente é a fonte de verdade. Na dúvida, o app preserva o registro e marca para revisão.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## 1. Configuração no Google Cloud (OAuth Android + Drive API)
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+1. Acesse o [Google Cloud Console](https://console.cloud.google.com/) e crie um novo projeto.
+2. Em **APIs e serviços → Biblioteca**, ative a **Google Drive API**.
+3. Em **Tela de consentimento OAuth**:
+   - Escolha **Externo** (se usar conta pessoal Gmail).
+   - Preencha nome do app, e-mail de suporte e e-mail do desenvolvedor.
+   - Adicione apenas o escopo **`https://www.googleapis.com/auth/drive.file`**.
+   - **Atenção:** com app OAuth externo em modo **"Testing"**, a autorização pode expirar em **7 dias**. Para uso contínuo, altere o status de publicação para **"In production"** e confira as exigências atuais do Google para apps que usam apenas `drive.file`.
+4. Em **Credenciais → Criar credenciais → ID do cliente OAuth**:
+   - Tipo de aplicativo: **Android**.
+   - Nome do pacote (`applicationId`): `com.aistudio.financeironotificacoes.krmqpv` (definido em `app/build.gradle.kts`).
+   - Impressão digital **SHA-1** do certificado da keystore usada para assinar o APK.
+   - **Importante:** não crie client secret, service account nem arquivo `credentials.json`. O app usa `AuthorizationClient` (Google Identity Services) com fluxo nativo OAuth sem segredo embutido.
 
-</div>
+### Cuidados com a keystore
+- Use **sempre a mesma keystore** para compilar suas atualizações.
+- Trocar a keystore impede atualizar o app instalado sobre a versão anterior e invalida a associação OAuth (SHA-1).
+- **Nunca** faça commit da keystore no repositório.
+
+Para obter o SHA-1 de uma keystore:
+```bash
+keytool -list -v -keystore /caminho/para/sua.keystore -alias seu_alias
+```
+
+## 2. Gerar e instalar o APK de debug
+
+```bash
+./gradlew :app:assembleDebug
+```
+O APK é gerado em `app/build/outputs/apk/debug/app-debug.apk`. Transfira para o aparelho e instale diretamente (habilitando a instalação de fontes desconhecidas para o gerenciador de arquivos).
+
+## 3. Permissões e configuração no Android
+
+### Acesso a notificações
+1. Abra o app → na tela **Principal**, toque em **Permissão**.
+2. Ative **Financeiro Notificações**.
+3. **Android 13 ou superior:** se a chave estiver bloqueada por *"Configuração restrita"*, abra **Configurações → Apps → Financeiro Notificações → menu (⋮) → Permitir configurações restritas**, e depois volte para conceder o acesso a notificações.
+
+### Conteúdo sensível no Android 15+
+O Android 15+ pode ocultar de `NotificationListenerService` conteúdos classificados pelo sistema como sensíveis (como códigos ou alertas bancários protegidos). O app **não** consegue recuperar esse texto oculto nem tenta burlar essa proteção do sistema.
+
+### Apps monitorados (Inter, Itaú e Contabilizei Bank)
+- Valores iniciais (a confirmar no seu aparelho):
+  - `br.com.intermedium` → `inter`
+  - `com.itau` → `itau`
+- O pacote da **Contabilizei Bank** não é presumido no código: vá em **Ajustes → Apps monitorados → Escolher app** (ou **Digitar pacote**), selecione o app instalado e associe ao slug `contabilizei`.
+- O app lista apenas apps com intent `MAIN/LAUNCHER` via `<queries>`, sem usar `QUERY_ALL_PACKAGES`.
+
+### Bateria e execução contínua
+- Em **Ajustes → Bateria e execução em segundo plano**, desative restrições agressivas de bateria do fabricante (Samsung, Xiaomi, Motorola etc.) para evitar que o sistema encerre o listener.
+- **Forçar a parada** do app interrompe a captura até que ele seja aberto novamente.
+- Notificações dispensadas enquanto o serviço estava desligado não são recuperáveis; ao reconectar, o app varre apenas as notificações ainda visíveis na barra.
+
+## 4. Pasta do Google Drive e compartilhamento com o agente
+
+- Com o escopo `drive.file`, o app não acessa uma pasta preexistente apenas pelo ID. Por isso, o próprio app cria a pasta **"Financeiro Notificações"** marcada com `appProperties` (`financeiroNotificacoesFolder=v1`) — procurando antes se já existe uma pasta acessível com essa marca.
+- Em **Ajustes → Google Drive**, copie o **ID da pasta** ou toque em **Abrir no Drive**.
+- Compartilhe essa pasta como **Leitor** com a conta usada pelo seu agente externo.
+- Se a pasta for excluída ou enviada para a lixeira, o app exibe erro visível e oferece o botão **Criar nova pasta no Drive** — nunca recria silenciosamente.
+
+## 5. Contrato JSON v1 (regras para o consumidor)
+
+Cada lote é enviado como arquivo UTF-8 **sem BOM** (`application/json`) com nome:
+```
+notificacoes-v1-AAAAMMDDTHHMMSSZ-<loteId>.json
+```
+
+Exemplo **FICTÍCIO**:
+```json
+{
+  "schemaVersion": 1,
+  "loteId": "00000000-0000-4000-8000-000000000000",
+  "geradoEm": "2030-01-15T13:05:00Z",
+  "registros": [
+    {
+      "id": "<sha256>",
+      "conteudoHash": "<sha256>",
+      "chaveNotificacao": "<sha256 de sbn.key>",
+      "banco": "inter",
+      "pacote": "br.com.intermedium",
+      "dataHora": "2030-01-15T10:04:32.123-03:00",
+      "valorCentavos": 12345,
+      "moeda": "BRL",
+      "sinal": -1,
+      "tipo": "compra",
+      "situacao": "efetivada",
+      "estabelecimento": "LOJA FICTICIA",
+      "titulo": "Compra aprovada",
+      "texto": "Compra de R$ 123,45 em LOJA FICTICIA",
+      "revisar": false,
+      "motivosRevisao": []
+    }
+  ]
+}
+```
+
+### Obrigações do agente consumidor
+- **Deduplicar por `id`**: reenvios e retomadas podem repetir o mesmo `id`.
+- Usar `conteudoHash` apenas como alerta de suspeita de duplicata (nunca para descarte automático sem revisão).
+- **Ignorar campos desconhecidos** (novos campos opcionais mantêm `schemaVersion: 1`).
+- **Rejeitar versões não suportadas** de `schemaVersion`.
+- **Não somar automaticamente** registros com `situacao` igual a `"negada"` ou `"agendada"`, nem registros com `revisar: true`.
+- `valorCentavos` é sempre inteiro positivo em centavos ou `null`; a direção vem em `sinal` (`-1`, `1` ou `null`).
+- Campos nulos (incluindo `moeda` quando desconhecida) são sempre escritos explicitamente.
+
+## 6. Como adicionar um novo caso de teste (anonimizado)
+
+1. Pegue uma notificação real e **substitua** nomes, estabelecimentos, números de cartão (`0000`), CPFs e valores por dados fictícios.
+2. Abra `app/src/test/resources/fixtures_notificacoes_ficticias.json`.
+3. Adicione uma entrada com prefixo `FICTICIO_` em `nome`, preenchendo `banco`, `titulo`, `texto` e o resultado esperado (`descartada`, `motivoDescarte`, `valorCentavos`, `moeda`, `sinal`, `tipo`, `situacao`, `estabelecimento`, `revisar`, `motivosRevisao`).
+4. Execute os testes unitários:
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
+## 7. Privacidade
+
+- Os dados saem do aparelho exclusivamente para a API REST do Google Drive (`drive.file`).
+- Sem analytics, crash reporting, anúncios, Firebase ou backend próprio.
+- `allowBackup="false"`, `dataExtractionRules` excluindo todos os domínios, `usesCleartextTraffic="false"` e `FLAG_SECURE` nas telas.
+- Nenhum log contém título, texto, valor, estabelecimento, access token ou corpo HTTP.
+- Permissões limitadas a `INTERNET` e `ACCESS_NETWORK_STATE`, além de `BIND_NOTIFICATION_LISTENER_SERVICE` no serviço.

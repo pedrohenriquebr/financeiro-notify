@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Financeiro Notificações</string>
+    <string name="stage_one_title">Financeiro Notificações</string>
+    <string name="stage_one_subtitle">Etapa 1: estrutura, filtro de segurança, parser puro e testes concluídos.</string>
+    <string name="stage_one_next">As próximas etapas adicionam captura (Room/Listener), sincronização com Google Drive e telas completas.</string>
+</resources>

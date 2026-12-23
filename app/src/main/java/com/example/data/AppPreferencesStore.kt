@@ -1,0 +1,206 @@
+package com.example.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.parser.MotivoDescarte
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val Context.financeiroDataStore: DataStore<Preferences> by preferencesDataStore(
+  name = "financeiro_prefs"
+)
+
+data class AppPrefsSnapshot(
+  val monitoredApps: List<MonitoredApp>,
+  val discardCounts: Map<String, Int>,
+  val listenerConnected: Boolean,
+  val lastConnectedAtMs: Long?,
+  val lastDisconnectedAtMs: Long?,
+  val lastCaptureAtMs: Long?,
+  val driveFolderId: String?,
+  val driveFolderName: String?,
+  val driveFolderError: String?,
+  val driveReconnectRequired: Boolean,
+  val lastSyncSuccessAtMs: Long?,
+  val lastSyncError: String?,
+)
+
+/**
+ * Armazena preferências locais, apps monitorados, contadores de descarte e estado da pasta.
+ * Nunca persiste access token do Google nem conteúdo de notificações descartadas.
+ */
+class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
+
+  constructor(context: Context) : this(context.applicationContext.financeiroDataStore)
+
+  private val json = Json { ignoreUnknownKeys = true }
+
+  val snapshotFlow: Flow<AppPrefsSnapshot> = dataStore.data.map { prefs ->
+    AppPrefsSnapshot(
+      monitoredApps = decodeApps(prefs[KEY_MONITORED_APPS]),
+      discardCounts = mapOf(
+        MotivoDescarte.AUTENTICACAO.codigo to (prefs[KEY_DISCARD_AUTH] ?: 0),
+        MotivoDescarte.CODIGO_ISOLADO.codigo to (prefs[KEY_DISCARD_CODIGO] ?: 0),
+        MotivoDescarte.SEM_VALOR_NEM_TERMO.codigo to (prefs[KEY_DISCARD_SEM_VALOR] ?: 0),
+      ),
+      listenerConnected = prefs[KEY_LISTENER_CONNECTED] ?: false,
+      lastConnectedAtMs = prefs[KEY_LAST_CONNECTED_AT],
+      lastDisconnectedAtMs = prefs[KEY_LAST_DISCONNECTED_AT],
+      lastCaptureAtMs = prefs[KEY_LAST_CAPTURE_AT],
+      driveFolderId = prefs[KEY_DRIVE_FOLDER_ID],
+      driveFolderName = prefs[KEY_DRIVE_FOLDER_NAME],
+      driveFolderError = prefs[KEY_DRIVE_FOLDER_ERROR],
+      driveReconnectRequired = prefs[KEY_DRIVE_RECONNECT_REQUIRED] ?: false,
+      lastSyncSuccessAtMs = prefs[KEY_LAST_SYNC_SUCCESS_AT],
+      lastSyncError = prefs[KEY_LAST_SYNC_ERROR],
+    )
+  }
+
+  val monitoredAppsFlow: Flow<List<MonitoredApp>> =
+    dataStore.data.map { prefs -> decodeApps(prefs[KEY_MONITORED_APPS]) }
+
+  suspend fun getMonitoredApps(): List<MonitoredApp> = monitoredAppsFlow.first()
+
+  suspend fun saveMonitoredApps(apps: List<MonitoredApp>) {
+    dataStore.edit { prefs ->
+      prefs[KEY_MONITORED_APPS] = json.encodeToString(apps)
+    }
+  }
+
+  suspend fun upsertMonitoredApp(app: MonitoredApp) {
+    dataStore.edit { prefs ->
+      val current = decodeApps(prefs[KEY_MONITORED_APPS]).toMutableList()
+      val index = current.indexOfFirst { it.pacote == app.pacote }
+      if (index >= 0) {
+        current[index] = app
+      } else {
+        current.add(app)
+      }
+      prefs[KEY_MONITORED_APPS] = json.encodeToString(current)
+    }
+  }
+
+  suspend fun removeMonitoredApp(pacote: String) {
+    dataStore.edit { prefs ->
+      val updated = decodeApps(prefs[KEY_MONITORED_APPS]).filterNot { it.pacote == pacote }
+      prefs[KEY_MONITORED_APPS] = json.encodeToString(updated)
+    }
+  }
+
+  suspend fun incrementDiscardCounter(motivo: MotivoDescarte) {
+    val key = when (motivo) {
+      MotivoDescarte.AUTENTICACAO -> KEY_DISCARD_AUTH
+      MotivoDescarte.CODIGO_ISOLADO -> KEY_DISCARD_CODIGO
+      MotivoDescarte.SEM_VALOR_NEM_TERMO -> KEY_DISCARD_SEM_VALOR
+    }
+    dataStore.edit { prefs ->
+      prefs[key] = (prefs[key] ?: 0) + 1
+    }
+  }
+
+  suspend fun setListenerConnected(timestampMs: Long) {
+    dataStore.edit { prefs ->
+      prefs[KEY_LISTENER_CONNECTED] = true
+      prefs[KEY_LAST_CONNECTED_AT] = timestampMs
+    }
+  }
+
+  suspend fun setListenerDisconnected(timestampMs: Long) {
+    dataStore.edit { prefs ->
+      prefs[KEY_LISTENER_CONNECTED] = false
+      prefs[KEY_LAST_DISCONNECTED_AT] = timestampMs
+    }
+  }
+
+  suspend fun setLastCaptureAt(timestampMs: Long) {
+    dataStore.edit { prefs ->
+      prefs[KEY_LAST_CAPTURE_AT] = timestampMs
+    }
+  }
+
+  suspend fun getDriveFolderId(): String? = dataStore.data.first()[KEY_DRIVE_FOLDER_ID]
+
+  suspend fun setDriveFolder(folderId: String?, folderName: String?) {
+    dataStore.edit { prefs ->
+      if (folderId != null) {
+        prefs[KEY_DRIVE_FOLDER_ID] = folderId
+      } else {
+        prefs.remove(KEY_DRIVE_FOLDER_ID)
+      }
+      if (folderName != null) {
+        prefs[KEY_DRIVE_FOLDER_NAME] = folderName
+      } else {
+        prefs.remove(KEY_DRIVE_FOLDER_NAME)
+      }
+      prefs.remove(KEY_DRIVE_FOLDER_ERROR)
+    }
+  }
+
+  suspend fun setDriveFolderError(error: String?) {
+    dataStore.edit { prefs ->
+      if (error != null) {
+        prefs[KEY_DRIVE_FOLDER_ERROR] = error
+      } else {
+        prefs.remove(KEY_DRIVE_FOLDER_ERROR)
+      }
+    }
+  }
+
+  suspend fun setDriveReconnectRequired(required: Boolean) {
+    dataStore.edit { prefs ->
+      prefs[KEY_DRIVE_RECONNECT_REQUIRED] = required
+    }
+  }
+
+  suspend fun setSyncSuccess(timestampMs: Long) {
+    dataStore.edit { prefs ->
+      prefs[KEY_LAST_SYNC_SUCCESS_AT] = timestampMs
+      prefs.remove(KEY_LAST_SYNC_ERROR)
+      prefs[KEY_DRIVE_RECONNECT_REQUIRED] = false
+    }
+  }
+
+  suspend fun setSyncError(message: String?) {
+    dataStore.edit { prefs ->
+      if (message != null) {
+        prefs[KEY_LAST_SYNC_ERROR] = message
+      } else {
+        prefs.remove(KEY_LAST_SYNC_ERROR)
+      }
+    }
+  }
+
+  private fun decodeApps(raw: String?): List<MonitoredApp> {
+    if (raw.isNullOrBlank()) return MonitoredApp.PADRAO
+    return runCatching {
+      json.decodeFromString<List<MonitoredApp>>(raw)
+    }.getOrDefault(MonitoredApp.PADRAO)
+  }
+
+  companion object {
+    private val KEY_MONITORED_APPS = stringPreferencesKey("monitored_apps_json")
+    private val KEY_DISCARD_AUTH = intPreferencesKey("discard_autenticacao")
+    private val KEY_DISCARD_CODIGO = intPreferencesKey("discard_codigo_isolado")
+    private val KEY_DISCARD_SEM_VALOR = intPreferencesKey("discard_sem_valor_nem_termo")
+    private val KEY_LISTENER_CONNECTED = booleanPreferencesKey("listener_connected")
+    private val KEY_LAST_CONNECTED_AT = longPreferencesKey("last_connected_at_ms")
+    private val KEY_LAST_DISCONNECTED_AT = longPreferencesKey("last_disconnected_at_ms")
+    private val KEY_LAST_CAPTURE_AT = longPreferencesKey("last_capture_at_ms")
+    private val KEY_DRIVE_FOLDER_ID = stringPreferencesKey("drive_folder_id")
+    private val KEY_DRIVE_FOLDER_NAME = stringPreferencesKey("drive_folder_name")
+    private val KEY_DRIVE_FOLDER_ERROR = stringPreferencesKey("drive_folder_error")
+    private val KEY_DRIVE_RECONNECT_REQUIRED = booleanPreferencesKey("drive_reconnect_required")
+    private val KEY_LAST_SYNC_SUCCESS_AT = longPreferencesKey("last_sync_success_at_ms")
+    private val KEY_LAST_SYNC_ERROR = stringPreferencesKey("last_sync_error")
+  }
+}

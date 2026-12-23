@@ -1,0 +1,255 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "4924cfa9da55dd3038335e4bdfdfff2a",
+    "entities": [
+      {
+        "tableName": "registros",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `conteudoHash` TEXT NOT NULL, `chaveNotificacao` TEXT NOT NULL, `banco` TEXT NOT NULL, `pacote` TEXT NOT NULL, `quandoMs` INTEGER NOT NULL, `dataHora` TEXT NOT NULL, `valorCentavos` INTEGER, `moeda` TEXT, `sinal` INTEGER, `tipo` TEXT NOT NULL, `situacao` TEXT NOT NULL, `estabelecimento` TEXT, `titulo` TEXT NOT NULL, `texto` TEXT NOT NULL, `revisar` INTEGER NOT NULL, `motivosRevisaoJson` TEXT NOT NULL, `criadoEmMs` INTEGER NOT NULL, `loteId` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "conteudoHash",
+            "columnName": "conteudoHash",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chaveNotificacao",
+            "columnName": "chaveNotificacao",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "banco",
+            "columnName": "banco",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pacote",
+            "columnName": "pacote",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quandoMs",
+            "columnName": "quandoMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dataHora",
+            "columnName": "dataHora",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "valorCentavos",
+            "columnName": "valorCentavos",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "moeda",
+            "columnName": "moeda",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sinal",
+            "columnName": "sinal",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "tipo",
+            "columnName": "tipo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "situacao",
+            "columnName": "situacao",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "estabelecimento",
+            "columnName": "estabelecimento",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "titulo",
+            "columnName": "titulo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "texto",
+            "columnName": "texto",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revisar",
+            "columnName": "revisar",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "motivosRevisaoJson",
+            "columnName": "motivosRevisaoJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "criadoEmMs",
+            "columnName": "criadoEmMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "loteId",
+            "columnName": "loteId",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_registros_loteId",
+            "unique": false,
+            "columnNames": [
+              "loteId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_registros_loteId` ON `${TABLE_NAME}` (`loteId`)"
+          },
+          {
+            "name": "index_registros_chaveNotificacao_criadoEmMs",
+            "unique": false,
+            "columnNames": [
+              "chaveNotificacao",
+              "criadoEmMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_registros_chaveNotificacao_criadoEmMs` ON `${TABLE_NAME}` (`chaveNotificacao`, `criadoEmMs`)"
+          },
+          {
+            "name": "index_registros_criadoEmMs",
+            "unique": false,
+            "columnNames": [
+              "criadoEmMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_registros_criadoEmMs` ON `${TABLE_NAME}` (`criadoEmMs`)"
+          }
+        ]
+      },
+      {
+        "tableName": "lotes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`loteId` TEXT NOT NULL, `driveFileId` TEXT NOT NULL, `nomeArquivo` TEXT NOT NULL, `geradoEm` TEXT NOT NULL, `geradoEmMs` INTEGER NOT NULL, `status` TEXT NOT NULL, `tentativas` INTEGER NOT NULL, `ultimoErro` TEXT, `enviadoEmMs` INTEGER, `payloadJson` TEXT NOT NULL, PRIMARY KEY(`loteId`))",
+        "fields": [
+          {
+            "fieldPath": "loteId",
+            "columnName": "loteId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "driveFileId",
+            "columnName": "driveFileId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nomeArquivo",
+            "columnName": "nomeArquivo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "geradoEm",
+            "columnName": "geradoEm",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "geradoEmMs",
+            "columnName": "geradoEmMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tentativas",
+            "columnName": "tentativas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ultimoErro",
+            "columnName": "ultimoErro",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "enviadoEmMs",
+            "columnName": "enviadoEmMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "payloadJson",
+            "columnName": "payloadJson",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "loteId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_lotes_status_geradoEmMs",
+            "unique": false,
+            "columnNames": [
+              "status",
+              "geradoEmMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_lotes_status_geradoEmMs` ON `${TABLE_NAME}` (`status`, `geradoEmMs`)"
+          },
+          {
+            "name": "index_lotes_enviadoEmMs",
+            "unique": false,
+            "columnNames": [
+              "enviadoEmMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_lotes_enviadoEmMs` ON `${TABLE_NAME}` (`enviadoEmMs`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4924cfa9da55dd3038335e4bdfdfff2a')"
+    ]
+  }
+}
