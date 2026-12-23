@@ -155,3 +155,16 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+// Robolectric com sandbox do SDK 36 exige Java 21 para executar os testes,
+// mesmo com o daemon/AGP rodando em JDK 17 (CI atual). Só as tasks Test
+// usam o launcher 21; compileOptions e targetSdk não mudam.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    javaLauncher.set(
+        javaToolchains.launcherFor {
+            languageVersion.set(
+                org.gradle.jvm.toolchain.JavaLanguageVersion.of(21)
+            )
+        }
+    )
+}
