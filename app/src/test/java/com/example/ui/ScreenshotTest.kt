@@ -1,0 +1,191 @@
+package com.example.ui
+
+import androidx.compose.material3.Surface
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.example.data.MonitoredApp
+import com.example.data.NotificationRecordEntity
+import com.example.ui.theme.MyApplicationTheme
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Screenshots reais das telas Compose via Roborazzi sobre Robolectric (sem emulador).
+ *
+ * Todos os dados são fictícios de exemplo. As imagens são gravadas em
+ * docs/screenshots/ na raiz do repositório (o working dir do teste unitário é o
+ * módulo app, por isso o caminho começa com ../). A gravação acontece porque
+ * gradle.properties define roborazzi.test.record=true; assim o CI
+ * (testDebugUnitTest) regenera as imagens a cada run.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = RobolectricDeviceQualifiers.Pixel7)
+class ScreenshotTest {
+
+  @get:Rule
+  val composeRule = createComposeRule()
+
+  @Test
+  fun principalConectado() {
+    composeRule.setContent {
+      MyApplicationTheme {
+        Surface {
+          MainScreen(
+            state = estadoConectado(),
+            onOpenNotificationSettings = {},
+            onReconnectService = {},
+            onSyncNow = {},
+            onReconnectDrive = {},
+            onToggleSensitive = {},
+          )
+        }
+      }
+    }
+    composeRule.onRoot().captureRoboImage("../docs/screenshots/principal-conectado.png")
+  }
+
+  @Test
+  fun principalSemPermissao() {
+    composeRule.setContent {
+      MyApplicationTheme {
+        Surface {
+          MainScreen(
+            state = AppUiState(),
+            onOpenNotificationSettings = {},
+            onReconnectService = {},
+            onSyncNow = {},
+            onReconnectDrive = {},
+            onToggleSensitive = {},
+          )
+        }
+      }
+    }
+    composeRule.onRoot().captureRoboImage("../docs/screenshots/principal-sem-permissao.png")
+  }
+
+  @Test
+  fun ajustes() {
+    composeRule.setContent {
+      MyApplicationTheme {
+        Surface {
+          SettingsScreen(
+            state = estadoConectado().copy(
+              monitoredApps = MonitoredApp.PADRAO + MonitoredApp(
+                pacote = "br.com.exemplo.contabilizei",
+                banco = MonitoredApp.SLUG_CONTABILIZEI,
+                ativo = true,
+              ),
+              discardCounts = mapOf("autenticacao" to 2, "sem_valor_nem_termo" to 5),
+            ),
+            onConnectDrive = {},
+            onCreateNewFolder = {},
+            onTestConnection = {},
+            onCopyFolderId = {},
+            onOpenFolderInDrive = {},
+            onToggleApp = { _, _ -> },
+            onAddOrUpdateApp = { _, _ -> },
+            onRemoveApp = {},
+            onConfirmCleanup = {},
+            onOpenBatterySettings = {},
+            onRefreshCleanupCount = {},
+          )
+        }
+      }
+    }
+    composeRule.onRoot().captureRoboImage("../docs/screenshots/ajustes.png")
+  }
+
+  private fun estadoConectado(): AppUiState {
+    // Instante fixo fictício para imagem determinística: 23/12/2026 15:00 UTC.
+    val agora = 1_798_035_600_000L
+    return AppUiState(
+      permissionGranted = true,
+      listenerConnected = true,
+      serviceStatus = ServiceStatusKind.CONNECTED,
+      lastConnectedAtMs = agora - 3_600_000L,
+      lastCaptureAtMs = agora - 300_000L,
+      pendingCount = 1,
+      sentCount = 42,
+      errorCount = 0,
+      lastSyncSuccessAtMs = agora - 240_000L,
+      driveFolderId = "pasta-ficticia-de-exemplo",
+      driveFolderName = "Financeiro Notificações",
+      recentRecords = listOf(
+        registroFicticio(
+          id = "exemplo-1",
+          banco = "inter",
+          pacote = "br.com.intermedium",
+          quandoMs = agora - 300_000L,
+          valorCentavos = 500_000L,
+          sinal = 1,
+          tipo = "pix_recebido",
+          titulo = "Pix recebido",
+          texto = "EMPRESA EXEMPLO LTDA te enviou um Pix de R$ 5.000,00 creditado na sua conta.",
+        ),
+        registroFicticio(
+          id = "exemplo-2",
+          banco = "inter",
+          pacote = "br.com.intermedium",
+          quandoMs = agora - 7_200_000L,
+          valorCentavos = 12_345L,
+          sinal = -1,
+          tipo = "compra",
+          estabelecimento = "Mercado Exemplo",
+          titulo = "Compra aprovada",
+          texto = "Compra de R$ 123,45 em Mercado Exemplo aprovada no cartão final 0000.",
+        ),
+        registroFicticio(
+          id = "exemplo-3",
+          banco = "contabilizei",
+          pacote = "br.com.exemplo.contabilizei",
+          quandoMs = agora - 86_400_000L,
+          valorCentavos = 45_500L,
+          sinal = -1,
+          tipo = "pagamento",
+          titulo = "Pix enviado",
+          texto = "Pix de R$ 455,00 enviado para Fornecedor Exemplo.",
+        ),
+      ),
+      showSensitiveValues = true,
+    )
+  }
+
+  private fun registroFicticio(
+    id: String,
+    banco: String,
+    pacote: String,
+    quandoMs: Long,
+    valorCentavos: Long,
+    sinal: Int,
+    tipo: String,
+    estabelecimento: String? = null,
+    titulo: String,
+    texto: String,
+  ): NotificationRecordEntity = NotificationRecordEntity(
+    id = id,
+    conteudoHash = "hash-ficticio-$id",
+    chaveNotificacao = "chave-ficticia-$id",
+    banco = banco,
+    pacote = pacote,
+    quandoMs = quandoMs,
+    dataHora = "2026-12-23T12:00:00-03:00",
+    valorCentavos = valorCentavos,
+    moeda = "BRL",
+    sinal = sinal,
+    tipo = tipo,
+    situacao = "efetivada",
+    estabelecimento = estabelecimento,
+    titulo = titulo,
+    texto = texto,
+    revisar = false,
+    motivosRevisaoJson = "[]",
+    criadoEmMs = quandoMs,
+  )
+}
