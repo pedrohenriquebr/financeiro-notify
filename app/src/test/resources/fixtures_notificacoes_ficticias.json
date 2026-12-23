@@ -237,7 +237,9 @@
     "situacao": "efetivada",
     "estabelecimento": null,
     "revisar": true,
-    "motivosRevisao": ["direcao_ambigua"]
+    "motivosRevisao": [
+      "direcao_ambigua"
+    ]
   },
   {
     "nome": "FICTICIO_agendamento",
@@ -317,7 +319,9 @@
     "situacao": "efetivada",
     "estabelecimento": "LOJA FICTICIA",
     "revisar": true,
-    "motivosRevisao": ["valor_ambiguo"]
+    "motivosRevisao": [
+      "valor_ambiguo"
+    ]
   },
   {
     "nome": "FICTICIO_moeda_estrangeira",
@@ -333,7 +337,9 @@
     "situacao": "efetivada",
     "estabelecimento": "LOJA EXTERIOR FICTICIA",
     "revisar": true,
-    "motivosRevisao": ["moeda_estrangeira"]
+    "motivosRevisao": [
+      "moeda_estrangeira"
+    ]
   },
   {
     "nome": "FICTICIO_parcelamento_com_total",
@@ -365,7 +371,9 @@
     "situacao": "efetivada",
     "estabelecimento": "LOJA FICTICIA",
     "revisar": true,
-    "motivosRevisao": ["parcelamento_sem_total"]
+    "motivosRevisao": [
+      "parcelamento_sem_total"
+    ]
   },
   {
     "nome": "FICTICIO_sem_centavos",
@@ -387,7 +395,7 @@
     "nome": "FICTICIO_nbsp",
     "banco": "inter",
     "titulo": "Compra aprovada",
-    "texto": "Compra aprovada de R$\u00A01234,56 em FARMACIA FICTICIA.",
+    "texto": "Compra aprovada de R$ 1234,56 em FARMACIA FICTICIA.",
     "descartada": false,
     "motivoDescarte": null,
     "valorCentavos": 123456,
@@ -413,7 +421,9 @@
     "situacao": "efetivada",
     "estabelecimento": "CLIENTE FICTICIO",
     "revisar": true,
-    "motivosRevisao": ["valor_ausente"]
+    "motivosRevisao": [
+      "valor_ausente"
+    ]
   },
   {
     "nome": "FICTICIO_cartao_final_numerico",
@@ -541,7 +551,10 @@
     "situacao": "desconhecida",
     "estabelecimento": null,
     "revisar": true,
-    "motivosRevisao": ["valor_ausente", "tipo_desconhecido"]
+    "motivosRevisao": [
+      "valor_ausente",
+      "tipo_desconhecido"
+    ]
   },
   {
     "nome": "FICTICIO_propaganda_emprestimo_valor",
@@ -557,6 +570,42 @@
     "situacao": "desconhecida",
     "estabelecimento": null,
     "revisar": true,
-    "motivosRevisao": ["tipo_desconhecido"]
+    "motivosRevisao": [
+      "tipo_desconhecido"
+    ]
+  },
+  {
+    "nome": "FICTICIO_inter_porquinho_guardado",
+    "banco": "inter",
+    "titulo": "Dinheiro no Porquinho",
+    "texto": "R$ 12,34 foi guardado automaticamente no seu Porquinho.",
+    "descartada": false,
+    "motivoDescarte": null,
+    "valorCentavos": 1234,
+    "moeda": "BRL",
+    "sinal": -1,
+    "tipo": "aplicacao",
+    "situacao": "efetivada",
+    "estabelecimento": null,
+    "revisar": false,
+    "motivosRevisao": []
+  },
+  {
+    "nome": "FICTICIO_inter_porquinho_propaganda",
+    "banco": "inter",
+    "titulo": "Porquinho",
+    "texto": "Aproveite: guarde seu dinheiro no Porquinho e ganhe ate R$ 50,00 de bonus!",
+    "descartada": false,
+    "motivoDescarte": null,
+    "valorCentavos": 5000,
+    "moeda": "BRL",
+    "sinal": null,
+    "tipo": "outro",
+    "situacao": "desconhecida",
+    "estabelecimento": null,
+    "revisar": true,
+    "motivosRevisao": [
+      "tipo_desconhecido"
+    ]
   }
 ]

@@ -65,6 +65,7 @@ object UiFormatters {
       "pix_enviado" -> "Pix enviado"
       "pix_recebido" -> "Pix recebido"
       "pagamento" -> "Pagamento"
+      "aplicacao" -> "Aplicação"
       "estorno" -> "Estorno"
       else -> "Outro"
     }

@@ -39,6 +39,15 @@ object NotificationParser {
     """\b(?:pagamento|pagou|pago|paga|boleto|darf|tributo|debito\s+automatico|fatura\s+paga|conta\s+paga)\b"""
   )
 
+  // Reserva interna efetivada (ex.: Porquinho do Inter): exige particípio no passado,
+  // para propaganda imperativa ("guarde no Porquinho") não virar aplicação.
+  private val REGEX_APLICACAO_PORQUINHO = Regex(
+    """\bporquinho\b"""
+  )
+  private val REGEX_APLICACAO_EFETIVADA = Regex(
+    """\b(?:guardad[oa]|guardamos|aplicad[oa]|reservad[oa])\b|\baplicacao\b[^.]*\brealizad[oa]\b"""
+  )
+
   private val REGEX_NEGADA = Regex(
     """\b(?:negada|negado|recusada|recusado|nao\s+autorizada|nao\s+autorizado|nao\s+aprovada|nao\s+aprovado|bloqueada|bloqueado|saldo\s+insuficiente|limite\s+insuficiente|falhou|cancelada\s+pela\s+operadora)\b"""
   )
@@ -48,7 +57,7 @@ object NotificationParser {
   )
 
   private val REGEX_EFETIVADA = Regex(
-    """\b(?:aprovada|aprovado|realizada|realizado|concluida|concluido|efetuada|efetuado|confirmada|confirmado|enviado|enviada|recebido|recebida|recebeu|enviou|pagou|pago|paga|creditado|creditada|debitado|debitada|estornado|estornada|reembolsado|reembolsada|devolvido|devolvida|compra\s+de|voce\s+comprou|voce\s+recebeu|voce\s+enviou|voce\s+pagou)\b"""
+    """\b(?:aprovada|aprovado|realizada|realizado|concluida|concluido|efetuada|efetuado|confirmada|confirmado|enviado|enviada|recebido|recebida|recebeu|enviou|pagou|pago|paga|creditado|creditada|debitado|debitada|estornado|estornada|reembolsado|reembolsada|devolvido|devolvida|guardad[oa]|guardamos|aplicad[oa]|reservad[oa]|compra\s+de|voce\s+comprou|voce\s+recebeu|voce\s+enviou|voce\s+pagou)\b"""
   )
 
   private val REGEX_ESTAB_ROTULADO = listOf(
@@ -162,6 +171,15 @@ object NotificationParser {
 
     // Gancho por banco para eventuais variações específicas futuras (sem overfitting).
     classificarPorBanco(banco, busca)?.let { return it }
+
+    // Aplicação/reserva interna (Porquinho): sai da conta para a reserva, sinal -1,
+    // não é despesa. Precede propaganda/pagamento/compra genéricos.
+    if (
+      REGEX_APLICACAO_PORQUINHO.containsMatchIn(busca) &&
+      REGEX_APLICACAO_EFETIVADA.containsMatchIn(busca)
+    ) {
+      return ClassificacaoTipo(TipoTransacao.APLICACAO, TipoTransacao.APLICACAO.sinalPadrao, null)
+    }
 
     // Propaganda com valor sem verbo claro de efetivação/negativa/agendamento -> outro + revisão.
     if (
@@ -280,7 +298,7 @@ object NotificationParser {
         listOf(REGEX_ESTAB_DE)
       TipoTransacao.COMPRA, TipoTransacao.ESTORNO ->
         listOf(REGEX_ESTAB_EM_PURO, REGEX_ESTAB_NO_NA, REGEX_ESTAB_PARA)
-      TipoTransacao.OUTRO -> emptyList()
+      TipoTransacao.APLICACAO, TipoTransacao.OUTRO -> emptyList()
     }
 
     for (fonte in fontes) {

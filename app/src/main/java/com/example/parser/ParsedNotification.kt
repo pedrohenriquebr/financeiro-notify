@@ -20,6 +20,11 @@ enum class TipoTransacao(val codigo: String, val sinalPadrao: Int?) {
   @SerialName("pagamento")
   PAGAMENTO("pagamento", -1),
 
+  // Tipo aditivo no contrato JSON v1 (reserva interna, ex.: Porquinho);
+  // consumidores devem tratar tipos novos sem quebrar.
+  @SerialName("aplicacao")
+  APLICACAO("aplicacao", -1),
+
   @SerialName("estorno")
   ESTORNO("estorno", 1),
 
