@@ -48,6 +48,22 @@
     "motivosRevisao": []
   },
   {
+    "nome": "FICTICIO_inter_pix_recebido_creditado",
+    "banco": "inter",
+    "titulo": "Pix recebido",
+    "texto": "O Pix de R$ 250,00 foi creditado na sua conta.",
+    "descartada": false,
+    "motivoDescarte": null,
+    "valorCentavos": 25000,
+    "moeda": "BRL",
+    "sinal": 1,
+    "tipo": "pix_recebido",
+    "situacao": "efetivada",
+    "estabelecimento": null,
+    "revisar": false,
+    "motivosRevisao": []
+  },
+  {
     "nome": "FICTICIO_itau_compra",
     "banco": "itau",
     "titulo": "Cartão de crédito",
