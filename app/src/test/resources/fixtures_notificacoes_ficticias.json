@@ -608,5 +608,89 @@
       "valor_ausente",
       "tipo_desconhecido"
     ]
+  },
+  {
+    "nome": "FICTICIO_inter_pix_recebido_te_enviou_creditado",
+    "banco": "inter",
+    "titulo": "Pix recebido",
+    "texto": "EMPRESA FICTICIA LTDA te enviou um Pix de R$ 0,01 creditado na sua conta final ***0000-0.",
+    "descartada": false,
+    "motivoDescarte": null,
+    "valorCentavos": 1,
+    "moeda": "BRL",
+    "sinal": 1,
+    "tipo": "pix_recebido",
+    "situacao": "efetivada",
+    "estabelecimento": null,
+    "revisar": false,
+    "motivosRevisao": []
+  },
+  {
+    "nome": "FICTICIO_inter_pix_recebido_te_enviou_titulo_neutro",
+    "banco": "inter",
+    "titulo": "Inter",
+    "texto": "CLIENTE FICTICIO te enviou um Pix de R$ 50,00.",
+    "descartada": false,
+    "motivoDescarte": null,
+    "valorCentavos": 5000,
+    "moeda": "BRL",
+    "sinal": 1,
+    "tipo": "pix_recebido",
+    "situacao": "efetivada",
+    "estabelecimento": null,
+    "revisar": false,
+    "motivosRevisao": []
+  },
+  {
+    "nome": "FICTICIO_inter_te_enviou_cobranca_pix",
+    "banco": "inter",
+    "titulo": "Inter",
+    "texto": "CLIENTE FICTICIO te enviou uma cobrança Pix de R$ 50,00.",
+    "descartada": false,
+    "motivoDescarte": null,
+    "valorCentavos": 5000,
+    "moeda": "BRL",
+    "sinal": null,
+    "tipo": "outro",
+    "situacao": "efetivada",
+    "estabelecimento": null,
+    "revisar": true,
+    "motivosRevisao": [
+      "direcao_ambigua"
+    ]
+  },
+  {
+    "nome": "FICTICIO_inter_pix_creditado_conta_terceiro",
+    "banco": "inter",
+    "titulo": "Pix realizado",
+    "texto": "Pix de R$ 50,00 creditado na conta de CLIENTE FICTICIO.",
+    "descartada": false,
+    "motivoDescarte": null,
+    "valorCentavos": 5000,
+    "moeda": "BRL",
+    "sinal": -1,
+    "tipo": "pix_enviado",
+    "situacao": "efetivada",
+    "estabelecimento": null,
+    "revisar": false,
+    "motivosRevisao": []
+  },
+  {
+    "nome": "FICTICIO_inter_pix_conflito_titulo_enviado_texto_recebido",
+    "banco": "inter",
+    "titulo": "Pix enviado",
+    "texto": "CLIENTE FICTICIO te enviou um Pix de R$ 50,00.",
+    "descartada": false,
+    "motivoDescarte": null,
+    "valorCentavos": 5000,
+    "moeda": "BRL",
+    "sinal": null,
+    "tipo": "outro",
+    "situacao": "efetivada",
+    "estabelecimento": null,
+    "revisar": true,
+    "motivosRevisao": [
+      "direcao_ambigua"
+    ]
   }
 ]

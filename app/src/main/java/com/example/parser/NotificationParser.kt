@@ -17,15 +17,29 @@ object NotificationParser {
   )
 
   private val REGEX_PIX = Regex("""\bpix\b""")
+
+  // "creditado na conta de/do/da <terceiro>" é crédito na conta do destinatário,
+  // não recebimento do usuário; "creditado na sua conta" continua valendo.
   private val REGEX_PIX_RECEBIDO = Regex(
-    """\b(?:recebeu|recebido|recebida|creditado|creditada|entrada|caiu\s+um\s+pix|pix\s+recebido|voce\s+recebeu)\b"""
+    """\b(?:recebeu|recebido|recebida|entrada|caiu\s+um\s+pix|pix\s+recebido|voce\s+recebeu)\b|\bcreditad[oa]\b(?!\s+(?:na|em)\s+conta\s+d[eoa]\b)"""
   )
   private val REGEX_PIX_ENVIADO = Regex(
     """\b(?:enviou|enviado|enviada|transferiu|transferido|transferida|realizou|fez\s+um\s+pix|pix\s+enviado|pix\s+realizado|pix\s+agendado|pagamento\s+(?:via\s+)?pix|pagou\s+(?:via\s+)?pix|debito\s+pix|agendamento\s+(?:de\s+)?pix)\b"""
   )
 
   private val REGEX_PIX_RECEBIDO_EXPLICITO = Regex(
-    """\b(?:pix\s+recebido|creditado|creditada)\b"""
+    """\bpix\s+recebido\b|\bcreditad[oa]\b(?!\s+(?:na|em)\s+conta\s+d[eoa]\b)"""
+  )
+
+  // Terceiro enviou PARA o usuário ("X te enviou um Pix..."): o verbo de envio é do
+  // remetente, não do usuário. A versão ampla neutraliza esse trecho antes de testar
+  // envio; a estreita (objeto Pix/valor) prova recebimento. "te enviou uma cobrança
+  // Pix" só neutraliza, sem provar recebimento -> cai em revisão.
+  private val REGEX_TERCEIRO_ENVIOU = Regex(
+    """\bte\s+(?:enviou|transferiu|mandou|fez)\b|(?<!\bvoce\s)\benviou\s+(?:um\s+)?pix(?:\s+de\s+r\$\s*[\d.,]+)?\s+(?:para|pra)\s+voce\b"""
+  )
+  private val REGEX_TERCEIRO_ENVIOU_PIX = Regex(
+    """\bte\s+(?:enviou|transferiu|mandou|fez)\s+(?:um\s+)?(?:pix\b|r\$)|(?<!\bvoce\s)\benviou\s+(?:um\s+)?pix(?:\s+de\s+r\$\s*[\d.,]+)?\s+(?:para|pra)\s+voce\b"""
   )
   private val REGEX_PIX_ENVIADO_EXPLICITO = Regex(
     """\b(?:enviou|enviado|enviada|transferiu|fez\s+um\s+pix|pix\s+enviado|pix\s+agendado|debito\s+pix|agendamento\s+(?:de\s+)?pix)\b"""
@@ -203,12 +217,15 @@ object NotificationParser {
       return ClassificacaoTipo(TipoTransacao.ESTORNO, TipoTransacao.ESTORNO.sinalPadrao, null)
     }
 
-    // Pix: requer direção inequívoca.
+    // Pix: requer direção inequívoca. "X te enviou um Pix" é recebimento: neutraliza
+    // o verbo do remetente antes de testar envio e conta como prova de recebimento.
     if (REGEX_PIX.containsMatchIn(busca)) {
-      val recebeu = REGEX_PIX_RECEBIDO.containsMatchIn(busca)
-      val recebeuExplicito = REGEX_PIX_RECEBIDO_EXPLICITO.containsMatchIn(busca)
-      val enviou = REGEX_PIX_ENVIADO.containsMatchIn(busca)
-      val enviouExplicito = REGEX_PIX_ENVIADO_EXPLICITO.containsMatchIn(busca)
+      val buscaEnvio = busca.replace(REGEX_TERCEIRO_ENVIOU, " | ")
+      val recebeuExplicito = REGEX_PIX_RECEBIDO_EXPLICITO.containsMatchIn(busca) ||
+        REGEX_TERCEIRO_ENVIOU_PIX.containsMatchIn(busca)
+      val recebeu = recebeuExplicito || REGEX_PIX_RECEBIDO.containsMatchIn(busca)
+      val enviou = REGEX_PIX_ENVIADO.containsMatchIn(buscaEnvio)
+      val enviouExplicito = REGEX_PIX_ENVIADO_EXPLICITO.containsMatchIn(buscaEnvio)
       return when {
         recebeuExplicito && !enviouExplicito -> ClassificacaoTipo(
           TipoTransacao.PIX_RECEBIDO,
