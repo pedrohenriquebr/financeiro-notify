@@ -6,11 +6,13 @@ Aplicativo Android nativo (Kotlin + Jetpack Compose Material 3) de uso pessoal p
 
 ## Telas
 
-> Screenshots reais das telas Compose, gerados por Roborazzi sobre Robolectric (sem emulador) a partir dos testes em `app/src/test/java/com/example/ui/ScreenshotTest.kt`, com dados fictícios de exemplo — nenhum dado real. São regenerados a cada `testDebugUnitTest` (`roborazzi.test.record=true` em `gradle.properties`).
+> Reproduções fiéis das telas reais do app (layout, textos e cores do código), com dados fictícios de exemplo — nenhum dado real.
+>
+> Screenshots reais das telas Compose são gerados por Roborazzi sobre Robolectric (sem emulador) a partir dos testes em `app/src/test/java/com/example/ui/ScreenshotTest.kt`, regenerados a cada `testDebugUnitTest` (`roborazzi.test.record=true` em `gradle.properties`) em `docs/screenshots/principal-conectado.png`, `principal-sem-permissao.png` e `ajustes.png`. **Pendente:** commitar esses PNGs (gerados no CI/local) e remover os SVGs abaixo, que ficam como referência até lá.
 
-| Principal (conectado) | Principal (sem permissão) | Ajustes |
-|---|---|---|
-| ![Tela principal conectada](docs/screenshots/principal-conectado.png) | ![Tela principal sem permissão](docs/screenshots/principal-sem-permissao.png) | ![Tela de ajustes](docs/screenshots/ajustes.png) |
+| Principal | Ajustes |
+|---|---|
+| ![Tela principal](docs/screenshots/principal.svg) | ![Tela de ajustes](docs/screenshots/ajustes.svg) |
 
 ## 1. Configuração no Google Cloud (OAuth Android + Drive API)
 
@@ -58,7 +60,7 @@ O Android 15+ pode ocultar de `NotificationListenerService` conteúdos classific
 - Valores iniciais (a confirmar no seu aparelho):
   - `br.com.intermedium` → `inter`
   - `com.itau` → `itau`
-- O pacote da **Contabilizei Bank** não é presumido no código: vá em **Ajustes → Apps monitorados → Escolher app** (ou **Digitar pacote**), selecione o app instalado e associe ao slug `contabilizei`.
+- **Contabilizei Bank**: pacote confirmado em aparelho real `br.com.contabilizei.app` → `contabilizei` (notifica inclusive Pix enviado, diferente do Inter). Se o seu aparelho mostrar outro pacote, ajuste em **Ajustes → Apps monitorados → Escolher app** (ou **Digitar pacote**).
 - O app lista apenas apps com intent `MAIN/LAUNCHER` via `<queries>`, sem usar `QUERY_ALL_PACKAGES`.
 
 ### Bateria e execução contínua
@@ -115,6 +117,7 @@ Exemplo **FICTÍCIO**:
 - **Ignorar campos desconhecidos** (novos campos opcionais mantêm `schemaVersion: 1`).
 - **Rejeitar versões não suportadas** de `schemaVersion`.
 - **Não somar automaticamente** registros com `situacao` igual a `"negada"` ou `"agendada"`, nem registros com `revisar: true`.
+- Tipo `aplicacao` (sinal `-1`): reserva interna automática (ex.: Porquinho do Inter). O consumidor deve mapear para transferência/cofrinho, **não** despesa.
 - `valorCentavos` é sempre inteiro positivo em centavos ou `null`; a direção vem em `sinal` (`-1`, `1` ou `null`).
 - Campos nulos (incluindo `moeda` quando desconhecida) são sempre escritos explicitamente.
 
