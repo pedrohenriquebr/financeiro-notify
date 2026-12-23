@@ -24,6 +24,13 @@ object NotificationParser {
     """\b(?:enviou|enviado|enviada|transferiu|transferido|transferida|realizou|fez\s+um\s+pix|pix\s+enviado|pix\s+realizado|pix\s+agendado|pagamento\s+(?:via\s+)?pix|pagou\s+(?:via\s+)?pix|debito\s+pix|agendamento\s+(?:de\s+)?pix)\b"""
   )
 
+  private val REGEX_PIX_RECEBIDO_EXPLICITO = Regex(
+    """\b(?:pix\s+recebido|creditado|creditada)\b"""
+  )
+  private val REGEX_PIX_ENVIADO_EXPLICITO = Regex(
+    """\b(?:enviou|enviado|enviada|transferiu|fez\s+um\s+pix|pix\s+enviado|pix\s+agendado|debito\s+pix|agendamento\s+(?:de\s+)?pix)\b"""
+  )
+
   private val REGEX_COMPRA = Regex(
     """\b(?:compra|comprou|compras\s+aprovadas)\b"""
   )
@@ -135,7 +142,17 @@ object NotificationParser {
 
   private fun classificarTipoESinal(banco: String, busca: String): ClassificacaoTipo {
     // Regra explícita da seção 4: "Pagamento recebido" ou direção ambígua -> outro, sinal null e revisão.
-    if (REGEX_PAGAMENTO_RECEBIDO.containsMatchIn(busca)) {
+    if (
+      REGEX_PAGAMENTO_RECEBIDO.containsMatchIn(busca) &&
+      !REGEX_ESTORNO.containsMatchIn(busca) &&
+      !(
+        REGEX_PIX.containsMatchIn(busca) &&
+        (
+          REGEX_PIX_RECEBIDO_EXPLICITO.containsMatchIn(busca) ||
+          REGEX_PIX_ENVIADO_EXPLICITO.containsMatchIn(busca)
+        )
+      )
+    ) {
       return ClassificacaoTipo(
         tipo = TipoTransacao.OUTRO,
         sinal = null,
@@ -171,8 +188,20 @@ object NotificationParser {
     // Pix: requer direção inequívoca.
     if (REGEX_PIX.containsMatchIn(busca)) {
       val recebeu = REGEX_PIX_RECEBIDO.containsMatchIn(busca)
+      val recebeuExplicito = REGEX_PIX_RECEBIDO_EXPLICITO.containsMatchIn(busca)
       val enviou = REGEX_PIX_ENVIADO.containsMatchIn(busca)
+      val enviouExplicito = REGEX_PIX_ENVIADO_EXPLICITO.containsMatchIn(busca)
       return when {
+        recebeuExplicito && !enviouExplicito -> ClassificacaoTipo(
+          TipoTransacao.PIX_RECEBIDO,
+          TipoTransacao.PIX_RECEBIDO.sinalPadrao,
+          null,
+        )
+        enviouExplicito && !recebeuExplicito -> ClassificacaoTipo(
+          TipoTransacao.PIX_ENVIADO,
+          TipoTransacao.PIX_ENVIADO.sinalPadrao,
+          null,
+        )
         recebeu && !enviou -> ClassificacaoTipo(
           TipoTransacao.PIX_RECEBIDO,
           TipoTransacao.PIX_RECEBIDO.sinalPadrao,
