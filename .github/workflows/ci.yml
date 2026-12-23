@@ -26,12 +26,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # AGP 9.x + Gradle 9.x exigem JDK 17 no mínimo. Usamos Temurin 17 (LTS).
-      - name: Setup JDK 17 (Temurin)
+      # JDK 21: Robolectric com sandbox do SDK 36 exige Java 21 para rodar os testes
+      # (em JDK 17 falha com 'Android SDK 36 requires Java 21'). AGP 9.x/Gradle 9.x rodam em 21.
+      - name: Setup JDK 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       # Cache de dependências/build do Gradle (mais eficiente que só o cache do setup-java).
       - name: Setup Gradle
@@ -40,22 +41,43 @@ jobs:
       - name: Tornar gradlew executável
         run: chmod +x gradlew
 
-      # debug.keystore NÃO está no repo. O buildType debug usa signingConfig "debugConfig"
-      # apontando para ${rootDir}/debug.keystore (senha "android", alias "androiddebugkey").
-      # Geramos o keystore descartável apenas se ausente — credenciais padrão do Android Studio.
-      - name: Gerar debug.keystore efêmero
+      # Assinatura do APK debug:
+      # - Se os secrets KEYSTORE_BASE64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD existirem,
+      #   decodificamos a keystore fixa do Pedro para ${rootDir}/debug.keystore (caminho que o
+      #   signingConfig "debugConfig" espera) e exportamos as senhas/alias como variáveis de
+      #   ambiente para o Gradle. SHA-1 estável => cliente OAuth Android funciona.
+      # - Sem secrets, geramos keystore efêmero (credenciais padrão) só para o build passar;
+      #   o SHA-1 muda a cada run e o OAuth do Drive NÃO vai funcionar com esse APK.
+      # Secrets nunca são impressos: o GitHub mascara os valores e não fazemos echo deles.
+      - name: Preparar keystore de assinatura
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkey -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > debug.keystore
+            {
+              echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "KEY_ALIAS=$KEY_ALIAS"
+              echo "KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Assinando com a keystore fixa dos secrets (SHA-1 estável para OAuth)."
+          else
+            echo "::warning title=Keystore efêmero::Secrets de assinatura ausentes. Gerando keystore descartável: o SHA-1 deste APK NÃO é estável e o OAuth do Google Drive não vai funcionar. Configure KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS e KEY_PASSWORD em Settings > Secrets and variables > Actions."
+            if [ ! -f debug.keystore ]; then
+              keytool -genkey -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
 
-      # compileSdk/targetSdk 36 é experimental e pode não existir no canal estável do SDK.
+      # compileSdk/targetSdk 36 (estável). Instalamos a platform explicitamente;
       # Toleramos a falha do sdkmanager aqui e validamos explicitamente no próximo passo.
       - name: Instalar Android SDK platform 36 (tolerante)
         run: |
@@ -65,7 +87,7 @@ jobs:
       - name: Verificar disponibilidade da platform 36
         run: |
           if [ ! -d "${ANDROID_SDK_ROOT}/platforms/android-36" ]; then
-            echo "::error title=compileSdk 36 indisponível::compileSdk/targetSdk 36 não está disponível no canal estável do Android SDK. Correção mínima em app/build.gradle.kts: compileSdk { version = release(36) { minorApiLevel = 0 } } e targetSdk = 36."
+            echo "::error title=platform 36 indisponível::platforms;android-36 não foi instalada no runner. Verifique o step anterior do sdkmanager."
             exit 1
           fi
 
