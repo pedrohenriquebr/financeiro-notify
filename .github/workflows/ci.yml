@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Token só precisa ler o repo (upload de artifact usa runtime token, não exige actions: write).
+permissions:
+  contents: read
+
+# Cancela runs antigos na mesma branch/PR para economizar minutos e evitar builds duplicados.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # AGP 9.x + Gradle 9.x exigem JDK 17 no mínimo. Usamos Temurin 17 (LTS).
+      - name: Setup JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Cache de dependências/build do Gradle (mais eficiente que só o cache do setup-java).
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Tornar gradlew executável
+        run: chmod +x gradlew
+
+      # debug.keystore NÃO está no repo. O buildType debug usa signingConfig "debugConfig"
+      # apontando para ${rootDir}/debug.keystore (senha "android", alias "androiddebugkey").
+      # Geramos o keystore descartável apenas se ausente — credenciais padrão do Android Studio.
+      - name: Gerar debug.keystore efêmero
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkey -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      # compileSdk/targetSdk 37 é experimental e pode não existir no canal estável do SDK.
+      # Toleramos a falha do sdkmanager aqui e validamos explicitamente no próximo passo.
+      - name: Instalar Android SDK platform 37 (tolerante)
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-37" || true
+
+      - name: Verificar disponibilidade da platform 37
+        run: |
+          if [ ! -d "${ANDROID_SDK_ROOT}/platforms/android-37" ]; then
+            echo "::error title=compileSdk 37 indisponível::compileSdk/targetSdk 37 não está disponível no canal estável do Android SDK. Correção mínima em app/build.gradle.kts: compileSdk { version = release(36) { minorApiLevel = 0 } } e targetSdk = 36 (ou o estável atual)."
+            exit 1
+          fi
+
+      # Testes JVM primeiro (parser + MockWebServer).
+      - name: Testes unitários
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      # Publica relatórios mesmo quando os testes falham, para diagnóstico.
+      - name: Publicar relatórios de teste
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: app/build/reports/tests/**
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Assemble debug
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Publicar APK debug
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+          if-no-files-found: error
