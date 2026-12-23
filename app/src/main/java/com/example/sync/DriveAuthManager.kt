@@ -6,6 +6,8 @@ import android.content.Intent
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -83,8 +85,8 @@ class DriveAuthManager(private val context: Context) : DriveTokenProvider {
       } else {
         InteractiveAuthResult.Error("Não foi possível obter autorização do Google Drive.")
       }
-    }.getOrElse {
-      InteractiveAuthResult.Error("Falha ao concluir a autorização do Google Drive.")
+    }.getOrElse { error ->
+      InteractiveAuthResult.Error(describeAuthError("Falha ao concluir a autorização do Google Drive", error))
     }
   }
 
@@ -114,20 +116,43 @@ class DriveAuthManager(private val context: Context) : DriveTokenProvider {
               }
             }
           }
-          .addOnFailureListener {
+          .addOnFailureListener { error ->
             if (!continuation.isActive) return@addOnFailureListener
             continuation.resume(
-              InteractiveAuthResult.Error("Não foi possível autorizar o Google Drive. Verifique conta e SHA-1.")
+              InteractiveAuthResult.Error(describeAuthError("Não foi possível autorizar o Google Drive", error))
             )
           }
-      }.onFailure {
+      }.onFailure { error ->
         if (continuation.isActive) {
           continuation.resume(
-            InteractiveAuthResult.Error("Serviço de autorização do Google indisponível neste aparelho.")
+            InteractiveAuthResult.Error(describeAuthError("Serviço de autorização do Google indisponível neste aparelho", error))
           )
         }
       }
     }
+
+  /**
+   * Monta mensagem diagnóstica sem vazar token: expõe statusCode da ApiException
+   * (ex.: 10 = DEVELOPER_ERROR, cliente OAuth/SHA-1 não configurado) e a
+   * mensagem da exceção, para a tela de ajustes mostrar o erro real.
+   */
+  private fun describeAuthError(prefix: String, error: Throwable): String {
+    val detail = when (error) {
+      is ApiException -> {
+        val name = CommonStatusCodes.getStatusCodeString(error.statusCode)
+        val hint = when (error.statusCode) {
+          CommonStatusCodes.DEVELOPER_ERROR ->
+            " Cliente OAuth Android ausente ou SHA-1/applicationId divergente no Google Cloud."
+          CommonStatusCodes.CANCELED -> " Autorização cancelada pelo usuário."
+          CommonStatusCodes.NETWORK_ERROR -> " Sem rede ou Google Play Services indisponível."
+          else -> ""
+        }
+        "código ${error.statusCode} ($name).$hint"
+      }
+      else -> error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+    }
+    return "$prefix: $detail"
+  }
 
   companion object {
     const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
