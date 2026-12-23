@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="920" viewBox="0 0 420 920" font-family="Roboto, Arial, Helvetica, sans-serif"><rect width="420" height="920" fill="#F4F7F5"/>
+<text x="16" y="36" font-size="20" fill="#132222" font-weight="500" text-anchor="start">Ajustes</text>
+<rect x="16" y="56" width="388" height="196" rx="12" fill="#fff" stroke="#e2eae7" stroke-width="1" opacity="1"/>
+<text x="32" y="88" font-size="16" fill="#132222" font-weight="600" text-anchor="start">Google Drive</text>
+<text x="32" y="110" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">Escopo exclusivo drive.file. A pasta criada pelo app</text>
+<text x="32" y="126" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">deve ser compartilhada como leitor com a conta do</text>
+<text x="32" y="142" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">agente.</text>
+<text x="32" y="162" font-size="14" fill="#132222" font-weight="500" text-anchor="start">Pasta: Financeiro Notificações</text>
+<text x="32" y="184" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">pasta-exemplo-000000000000</text>
+<rect x="32" y="198" width="172" height="40" rx="20" fill="#0F3D3E" stroke="none" stroke-width="1" opacity="1"/>
+<text x="118.0" y="223.0" font-size="13" fill="#fff" font-weight="500" text-anchor="middle">Reconectar</text>
+<rect x="212" y="198" width="176" height="40" rx="20" fill="#fff" stroke="#9db3ad" stroke-width="1" opacity="1"/>
+<text x="300.0" y="223.0" font-size="13" fill="#0F3D3E" font-weight="500" text-anchor="middle">☁  Testar</text>
+<rect x="16" y="264" width="388" height="330" rx="12" fill="#fff" stroke="#e2eae7" stroke-width="1" opacity="1"/>
+<text x="32" y="296" font-size="16" fill="#132222" font-weight="600" text-anchor="start">Apps monitorados</text>
+<text x="32" y="318" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">Confirme os pacotes de Inter e Itaú no aparelho e</text>
+<text x="32" y="334" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">associe o app da Contabilizei Bank ao slug</text>
+<text x="32" y="350" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">&quot;contabilizei&quot;.</text>
+<text x="32" y="362" font-size="14" fill="#132222" font-weight="500" text-anchor="start">Inter (inter)</text>
+<text x="32" y="382" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">br.com.intermedium</text>
+<rect x="316" y="346" width="48" height="28" rx="14" fill="#0F3D3E" stroke="none" stroke-width="1" opacity="1"/>
+<circle cx="350" cy="360" r="10" fill="#fff"/>
+<text x="386" y="364" font-size="15" fill="#526666" font-weight="normal" text-anchor="middle">🗑</text>
+<text x="32" y="420" font-size="14" fill="#132222" font-weight="500" text-anchor="start">Itaú (itau)</text>
+<text x="32" y="440" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">com.itau</text>
+<rect x="316" y="404" width="48" height="28" rx="14" fill="#0F3D3E" stroke="none" stroke-width="1" opacity="1"/>
+<circle cx="350" cy="418" r="10" fill="#fff"/>
+<text x="386" y="422" font-size="15" fill="#526666" font-weight="normal" text-anchor="middle">🗑</text>
+<text x="32" y="478" font-size="14" fill="#132222" font-weight="500" text-anchor="start">Contabilizei Bank (contabilizei)</text>
+<text x="32" y="498" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">br.com.contabilizei.app</text>
+<rect x="316" y="462" width="48" height="28" rx="14" fill="#0F3D3E" stroke="none" stroke-width="1" opacity="1"/>
+<circle cx="350" cy="476" r="10" fill="#fff"/>
+<text x="386" y="480" font-size="15" fill="#526666" font-weight="normal" text-anchor="middle">🗑</text>
+<rect x="32" y="540" width="172" height="40" rx="20" fill="#fff" stroke="#9db3ad" stroke-width="1" opacity="1"/>
+<text x="118.0" y="565.0" font-size="13" fill="#0F3D3E" font-weight="500" text-anchor="middle">▦  Escolher app</text>
+<rect x="212" y="540" width="176" height="40" rx="20" fill="#0F3D3E" stroke="none" stroke-width="1" opacity="1"/>
+<text x="300.0" y="565.0" font-size="13" fill="#fff" font-weight="500" text-anchor="middle">＋  Digitar pacote</text>
+<rect x="16" y="606" width="388" height="128" rx="12" fill="#fff" stroke="#e2eae7" stroke-width="1" opacity="1"/>
+<text x="32" y="638" font-size="16" fill="#132222" font-weight="600" text-anchor="start">Contadores de descarte</text>
+<text x="32" y="660" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">Apenas quantidades por motivo; nenhum conteúdo</text>
+<text x="32" y="676" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">descartado é gravado.</text>
+<text x="32" y="700" font-size="12" fill="#132222" font-weight="normal" text-anchor="start">Autenticação (OTP/token/senha)</text>
+<text x="388" y="700" font-size="12" fill="#132222" font-weight="600" text-anchor="end">3</text>
+<text x="32" y="722" font-size="12" fill="#132222" font-weight="normal" text-anchor="start">Sem valor nem termo de transação</text>
+<text x="388" y="722" font-size="12" fill="#132222" font-weight="600" text-anchor="end">5</text>
+<rect x="16" y="746" width="388" height="98" rx="12" fill="#fff" stroke="#e2eae7" stroke-width="1" opacity="1"/>
+<text x="32" y="778" font-size="16" fill="#132222" font-weight="600" text-anchor="start">Limpeza manual (enviados &gt; 90 dias)</text>
+<text x="32" y="800" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">0 registro(s) enviado(s) elegível(is). Pendentes e com</text>
+<text x="32" y="816" font-size="12" fill="#526666" font-weight="normal" text-anchor="start">erro nunca são removidos.</text>
+<rect x="0" y="856" width="420" height="64" rx="0" fill="#EDF3F0" stroke="none" stroke-width="1" opacity="1"/>
+<text x="105" y="885" font-size="16" fill="#526666" font-weight="normal" text-anchor="middle">⌂</text>
+<text x="105" y="912" font-size="11" fill="#526666" font-weight="normal" text-anchor="middle">Principal</text>
+<rect x="258" y="864" width="114" height="32" rx="16" fill="#D8F3DC" stroke="none" stroke-width="1" opacity="1"/>
+<text x="315" y="885" font-size="16" fill="#0F3D3E" font-weight="normal" text-anchor="middle">⚙</text>
+<text x="315" y="912" font-size="11" fill="#132222" font-weight="600" text-anchor="middle">Ajustes</text>
+</svg>
