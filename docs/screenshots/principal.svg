@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="860" viewBox="0 0 420 860">
+<rect x="6" y="6" width="408" height="848" rx="40" fill="#f7f7fa" stroke="#222" stroke-width="7"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="44" y="38" font-size="13" fill="#333">09:00</text>
+<text x="338" y="38" font-size="13" fill="#333">4G</text>
+<rect x="364" y="27" width="20" height="11" rx="3" fill="#333"/>
+<rect x="385" y="30" width="3" height="5" rx="1" fill="#333"/>
+<text x="28" y="70" font-size="20" font-weight="bold" fill="#1c1b1f">Financeiro Notificações</text>
+<rect x="20" y="86" width="380" height="82" rx="18" fill="#e6f4ea"/>
+<text x="40" y="118" font-size="16" font-weight="bold" fill="#1b5e20">✓ Serviço conectado</text>
+<text x="40" y="142" font-size="13" fill="#2f5d3a">Monitorando notificações dos bancos ativos</text>
+<rect x="20" y="180" width="380" height="172" rx="18" fill="#fff" stroke="#ebe9f0" stroke-width="1"/>
+<text x="40" y="212" font-size="17" font-weight="bold" fill="#1c1b1f">Sincronização</text>
+<text x="40" y="242" font-size="14" fill="#333">Pendentes: 0 · Enviados: 12</text>
+<text x="40" y="266" font-size="13" fill="#666">Última sincronização: hoje às 09:00</text>
+<rect x="40" y="286" width="210" height="44" rx="22" fill="#6750a4"/>
+<text x="145" y="313" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">Sincronizar agora</text>
+<text x="28" y="386" font-size="17" font-weight="bold" fill="#1c1b1f">Últimas capturas</text>
+<rect x="20" y="398" width="380" height="96" rx="18" fill="#fff" stroke="#ebe9f0" stroke-width="1"/>
+<text x="40" y="430" font-size="15" font-weight="bold" fill="#1c1b1f">Pix recebido</text>
+<text x="40" y="456" font-size="13" fill="#555">R$ 2.000,00 · Inter (exemplo)</text>
+<rect x="282" y="408" width="102" height="24" rx="12" fill="#ede7f6"/>
+<text x="333" y="425" font-size="13" fill="#6750a4" text-anchor="middle">pix_recebido</text>
+<rect x="20" y="506" width="380" height="96" rx="18" fill="#fff" stroke="#ebe9f0" stroke-width="1"/>
+<text x="40" y="538" font-size="15" font-weight="bold" fill="#1c1b1f">Compra no cartão</text>
+<text x="40" y="564" font-size="13" fill="#555">R$ 150,00 · Mercado Exemplo</text>
+<rect x="316" y="516" width="68" height="24" rx="12" fill="#ede7f6"/>
+<text x="350" y="533" font-size="13" fill="#6750a4" text-anchor="middle">compra</text>
+<rect x="20" y="614" width="380" height="96" rx="18" fill="#fff" stroke="#ebe9f0" stroke-width="1"/>
+<text x="40" y="646" font-size="15" font-weight="bold" fill="#1c1b1f">Dinheiro no Porquinho</text>
+<text x="40" y="672" font-size="13" fill="#555">R$ 25,00 · aplicação automática</text>
+<rect x="292" y="624" width="92" height="24" rx="12" fill="#ede7f6"/>
+<text x="338" y="641" font-size="13" fill="#6750a4" text-anchor="middle">aplicacao</text>
+<rect x="150" y="836" width="120" height="5" rx="2.5" fill="#b8b5c2"/>
+</g>
+</svg>

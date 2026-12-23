@@ -4,6 +4,14 @@ Aplicativo Android nativo (Kotlin + Jetpack Compose Material 3) de uso pessoal p
 
 > **Importante:** as notificações são apenas uma prévia. O extrato oficial importado posteriormente é a fonte de verdade. Na dúvida, o app preserva o registro e marca para revisão.
 
+## Telas
+
+> Mockups das telas com dados fictícios de exemplo — nenhum dado real.
+
+| Principal | Ajustes |
+|---|---|
+| ![Tela principal](docs/screenshots/principal.svg) | ![Tela de ajustes](docs/screenshots/ajustes.svg) |
+
 ## 1. Configuração no Google Cloud (OAuth Android + Drive API)
 
 1. Acesse o [Google Cloud Console](https://console.cloud.google.com/) e crie um novo projeto.

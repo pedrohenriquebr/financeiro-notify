@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="860" viewBox="0 0 420 860">
+<rect x="6" y="6" width="408" height="848" rx="40" fill="#f7f7fa" stroke="#222" stroke-width="7"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="44" y="38" font-size="13" fill="#333">09:00</text>
+<text x="338" y="38" font-size="13" fill="#333">4G</text>
+<rect x="364" y="27" width="20" height="11" rx="3" fill="#333"/>
+<rect x="385" y="30" width="3" height="5" rx="1" fill="#333"/>
+<text x="28" y="70" font-size="20" font-weight="bold" fill="#1c1b1f">Ajustes</text>
+<rect x="20" y="86" width="380" height="124" rx="18" fill="#fff" stroke="#ebe9f0" stroke-width="1"/>
+<text x="40" y="118" font-size="16" font-weight="bold" fill="#1c1b1f">Google Drive</text>
+<text x="40" y="144" font-size="13" fill="#555">Conectado · pasta Financeiro Notificações</text>
+<rect x="40" y="162" width="140" height="36" rx="18" fill="none" stroke="#6750a4" stroke-width="1.5"/>
+<text x="110" y="185" font-size="13" font-weight="bold" fill="#6750a4" text-anchor="middle">Reconectar</text>
+<rect x="20" y="226" width="380" height="214" rx="18" fill="#fff" stroke="#ebe9f0" stroke-width="1"/>
+<text x="40" y="258" font-size="16" font-weight="bold" fill="#1c1b1f">Apps monitorados</text>
+<line x1="40" y1="272" x2="380" y2="272" stroke="#eeecf3" stroke-width="1"/>
+<text x="40" y="303" font-size="15" fill="#222">Inter</text>
+<rect x="332" y="284" width="52" height="28" rx="14" fill="#6750a4"/>
+<circle cx="370" cy="298" r="10" fill="#fff"/>
+<line x1="40" y1="320" x2="380" y2="320" stroke="#eeecf3" stroke-width="1"/>
+<text x="40" y="351" font-size="15" fill="#222">Itaú</text>
+<rect x="332" y="332" width="52" height="28" rx="14" fill="#6750a4"/>
+<circle cx="370" cy="346" r="10" fill="#fff"/>
+<line x1="40" y1="368" x2="380" y2="368" stroke="#eeecf3" stroke-width="1"/>
+<text x="40" y="399" font-size="15" fill="#222">Contabilizei Bank</text>
+<rect x="332" y="380" width="52" height="28" rx="14" fill="#6750a4"/>
+<circle cx="370" cy="394" r="10" fill="#fff"/>
+<rect x="20" y="456" width="380" height="144" rx="18" fill="#fff" stroke="#ebe9f0" stroke-width="1"/>
+<text x="40" y="488" font-size="16" font-weight="bold" fill="#1c1b1f">Privacidade</text>
+<text x="40" y="516" font-size="13" fill="#555">Só os bancos monitorados são lidos.</text>
+<text x="40" y="538" font-size="13" fill="#555">Códigos de autenticação são descartados</text>
+<text x="40" y="560" font-size="13" fill="#555">antes de salvar.</text>
+<rect x="150" y="836" width="120" height="5" rx="2.5" fill="#b8b5c2"/>
+</g>
+</svg>
