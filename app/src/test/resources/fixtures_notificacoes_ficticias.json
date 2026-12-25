@@ -542,37 +542,32 @@
     "banco": "inter",
     "titulo": "Oferta especial",
     "texto": "Aproveite desconto de R$ 50,00 nas suas compras no shopping do app hoje!",
-    "descartada": false,
-    "motivoDescarte": null,
+    "descartada": true,
+    "motivoDescarte": "promocional",
     "valorCentavos": null,
-    "moeda": "BRL",
+    "moeda": null,
     "sinal": null,
-    "tipo": "outro",
-    "situacao": "desconhecida",
+    "tipo": null,
+    "situacao": null,
     "estabelecimento": null,
-    "revisar": true,
-    "motivosRevisao": [
-      "valor_ausente",
-      "tipo_desconhecido"
-    ]
+    "revisar": null,
+    "motivosRevisao": []
   },
   {
     "nome": "FICTICIO_propaganda_emprestimo_valor",
     "banco": "itau",
     "titulo": "Crédito pré-aprovado",
     "texto": "Você tem R$ 10.000,00 pré-aprovado. Simule agora no app!",
-    "descartada": false,
-    "motivoDescarte": null,
-    "valorCentavos": 1000000,
-    "moeda": "BRL",
+    "descartada": true,
+    "motivoDescarte": "promocional",
+    "valorCentavos": null,
+    "moeda": null,
     "sinal": null,
-    "tipo": "outro",
-    "situacao": "desconhecida",
+    "tipo": null,
+    "situacao": null,
     "estabelecimento": null,
-    "revisar": true,
-    "motivosRevisao": [
-      "tipo_desconhecido"
-    ]
+    "revisar": null,
+    "motivosRevisao": []
   },
   {
     "nome": "FICTICIO_inter_porquinho_guardado",
@@ -595,19 +590,16 @@
     "banco": "inter",
     "titulo": "Porquinho",
     "texto": "Aproveite: guarde seu dinheiro no Porquinho e ganhe ate R$ 50,00 de bonus!",
-    "descartada": false,
-    "motivoDescarte": null,
+    "descartada": true,
+    "motivoDescarte": "promocional",
     "valorCentavos": null,
-    "moeda": "BRL",
+    "moeda": null,
     "sinal": null,
-    "tipo": "outro",
-    "situacao": "desconhecida",
+    "tipo": null,
+    "situacao": null,
     "estabelecimento": null,
-    "revisar": true,
-    "motivosRevisao": [
-      "valor_ausente",
-      "tipo_desconhecido"
-    ]
+    "revisar": null,
+    "motivosRevisao": []
   },
   {
     "nome": "FICTICIO_inter_pix_recebido_te_enviou_creditado",
@@ -692,5 +684,85 @@
     "motivosRevisao": [
       "direcao_ambigua"
     ]
+  },
+  {
+    "nome": "FICTICIO_inter_promo_cashback_gift_card",
+    "banco": "inter",
+    "titulo": "Seus créditos Google Play",
+    "texto": "Subiu o cashback! Garanta 7% no Gift Card antes que a oferta acabe.",
+    "descartada": true,
+    "motivoDescarte": "promocional",
+    "valorCentavos": null,
+    "moeda": null,
+    "sinal": null,
+    "tipo": null,
+    "situacao": null,
+    "estabelecimento": null,
+    "revisar": null,
+    "motivosRevisao": []
+  },
+  {
+    "nome": "FICTICIO_inter_promo_shop_produto",
+    "banco": "inter",
+    "titulo": "Achadinho do dia!",
+    "texto": "Tem frigideira Electrolux por R$63,90! Aproveite as ofertas e confira no Inter Shop.",
+    "descartada": true,
+    "motivoDescarte": "promocional",
+    "valorCentavos": null,
+    "moeda": null,
+    "sinal": null,
+    "tipo": null,
+    "situacao": null,
+    "estabelecimento": null,
+    "revisar": null,
+    "motivosRevisao": []
+  },
+  {
+    "nome": "FICTICIO_inter_promo_assinatura_prime",
+    "banco": "inter",
+    "titulo": "Atualize seu cartão",
+    "texto": "Assine o plano anual do Duo Gourmet e garanta benefícios do Inter Prime por apenas 12x R$59",
+    "descartada": true,
+    "motivoDescarte": "promocional",
+    "valorCentavos": null,
+    "moeda": null,
+    "sinal": null,
+    "tipo": null,
+    "situacao": null,
+    "estabelecimento": null,
+    "revisar": null,
+    "motivosRevisao": []
+  },
+  {
+    "nome": "FICTICIO_inter_compra_aprovada_cashback_percentual",
+    "banco": "inter",
+    "titulo": "Compra aprovada",
+    "texto": "Compra aprovada de R$ 80,00 em LOJA FICTICIA. Você ganhou 5% de cashback!",
+    "descartada": false,
+    "motivoDescarte": null,
+    "valorCentavos": 8000,
+    "moeda": "BRL",
+    "sinal": -1,
+    "tipo": "compra",
+    "situacao": "efetivada",
+    "estabelecimento": "LOJA FICTICIA",
+    "revisar": false,
+    "motivosRevisao": []
+  },
+  {
+    "nome": "FICTICIO_inter_pix_recebido_com_oferta_bonus",
+    "banco": "inter",
+    "titulo": "Pix recebido",
+    "texto": "Você recebeu um Pix de R$ 100,00 de CLIENTE FICTICIO. Aproveite e indique um amigo para ganhar bônus!",
+    "descartada": false,
+    "motivoDescarte": null,
+    "valorCentavos": 10000,
+    "moeda": "BRL",
+    "sinal": 1,
+    "tipo": "pix_recebido",
+    "situacao": "efetivada",
+    "estabelecimento": "CLIENTE FICTICIO",
+    "revisar": false,
+    "motivosRevisao": []
   }
 ]
