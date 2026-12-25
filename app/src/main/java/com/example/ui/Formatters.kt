@@ -83,6 +83,7 @@ object UiFormatters {
   fun rotuloMotivoDescarte(codigo: String): String {
     return when (codigo) {
       "autenticacao" -> "Autenticação (OTP/token/senha)"
+      "promocional" -> "Promocional (marketing)"
       "codigo_isolado" -> "Código numérico isolado"
       "sem_valor_nem_termo" -> "Sem valor nem termo de transação"
       else -> codigo

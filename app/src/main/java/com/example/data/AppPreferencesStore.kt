@@ -50,6 +50,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
       monitoredApps = decodeApps(prefs[KEY_MONITORED_APPS]),
       discardCounts = mapOf(
         MotivoDescarte.AUTENTICACAO.codigo to (prefs[KEY_DISCARD_AUTH] ?: 0),
+        MotivoDescarte.PROMOCIONAL.codigo to (prefs[KEY_DISCARD_PROMO] ?: 0),
         MotivoDescarte.CODIGO_ISOLADO.codigo to (prefs[KEY_DISCARD_CODIGO] ?: 0),
         MotivoDescarte.SEM_VALOR_NEM_TERMO.codigo to (prefs[KEY_DISCARD_SEM_VALOR] ?: 0),
       ),
@@ -100,6 +101,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
   suspend fun incrementDiscardCounter(motivo: MotivoDescarte) {
     val key = when (motivo) {
       MotivoDescarte.AUTENTICACAO -> KEY_DISCARD_AUTH
+      MotivoDescarte.PROMOCIONAL -> KEY_DISCARD_PROMO
       MotivoDescarte.CODIGO_ISOLADO -> KEY_DISCARD_CODIGO
       MotivoDescarte.SEM_VALOR_NEM_TERMO -> KEY_DISCARD_SEM_VALOR
     }
@@ -190,6 +192,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
   companion object {
     private val KEY_MONITORED_APPS = stringPreferencesKey("monitored_apps_json")
     private val KEY_DISCARD_AUTH = intPreferencesKey("discard_autenticacao")
+    private val KEY_DISCARD_PROMO = intPreferencesKey("discard_promocional")
     private val KEY_DISCARD_CODIGO = intPreferencesKey("discard_codigo_isolado")
     private val KEY_DISCARD_SEM_VALOR = intPreferencesKey("discard_sem_valor_nem_termo")
     private val KEY_LISTENER_CONNECTED = booleanPreferencesKey("listener_connected")

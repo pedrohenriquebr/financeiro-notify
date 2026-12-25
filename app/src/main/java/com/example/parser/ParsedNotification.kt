@@ -52,6 +52,9 @@ enum class MotivoDescarte(val codigo: String) {
   @SerialName("autenticacao")
   AUTENTICACAO("autenticacao"),
 
+  @SerialName("promocional")
+  PROMOCIONAL("promocional"),
+
   @SerialName("codigo_isolado")
   CODIGO_ISOLADO("codigo_isolado"),
 
