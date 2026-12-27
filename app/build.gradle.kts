@@ -1,4 +1,6 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.time.LocalDate
+import java.time.ZoneId
 
 plugins {
   alias(libs.plugins.android.application)
@@ -25,7 +27,7 @@ android {
     // Data do build exibida em Ajustes > Versão do app. O CI pode fixar via
     // variável BUILD_DATE; localmente usa a data atual em America/Sao_Paulo.
     val buildDate = System.getenv("BUILD_DATE")
-      ?: java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString()
+      ?: LocalDate.now(ZoneId.of("America/Sao_Paulo")).toString()
     buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
