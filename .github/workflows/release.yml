@@ -1,0 +1,209 @@
+# Release do financeiro-notify
+#
+# Como usar:
+#   Opção A (tag):  git tag v1.1.0 && git push origin v1.1.0
+#   Opção B (manual): Actions > Release > Run workflow > informar a versão (ex.: 1.1.0)
+#     - cria a tag v<versão> a partir da main e a GitHub Release com o APK anexado.
+#
+# Pré-requisitos:
+#   - versionName em app/build.gradle.kts igual à versão da tag (o workflow confere e falha se divergir).
+#   - Seção "## [<versão>] - <data>" no CHANGELOG.md (vira as notas da release).
+#   - Secrets de assinatura KEYSTORE_BASE64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD
+#     (mesmos do CI). Sem eles o workflow FALHA de propósito: APK de release com
+#     keystore efêmero teria SHA-1 diferente e quebraria o OAuth do Drive e a
+#     atualização por cima do app instalado.
+#
+# O APK publicado é o assembleDebug assinado com a keystore fixa (signingConfig
+# "debugConfig"), o mesmo artefato que o CI já publica e que o Pedro instala.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: 'Versão semântica da release (ex.: 1.1.0, sem o v)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+# Grupo fixo: dispatch e push de tag da mesma versão não podem publicar em paralelo.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Resolver versão
+        id: versao
+        env:
+          VERSAO_INPUT: ${{ inputs.versao }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSAO="$VERSAO_INPUT"
+          else
+            VERSAO="${GITHUB_REF_NAME#v}"
+          fi
+          if ! printf '%s' "$VERSAO" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error title=Versão inválida::'$VERSAO' não é major.minor.patch (ex.: 1.1.0)."
+            exit 1
+          fi
+          echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSAO" >> "$GITHUB_OUTPUT"
+          echo "Versão da release: $VERSAO (tag v$VERSAO)"
+
+      - name: Conferir origem e release inexistente
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.versao.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error title=Dispatch fora da main::Dispare a release a partir da branch main (ref atual: $GITHUB_REF)."
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error title=Release já existe::A release $TAG já existe. Gere uma versão nova em vez de sobrescrever."
+            exit 1
+          fi
+          echo "Release $TAG ainda não existe; seguindo."
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Em workflow_dispatch roda a partir da main; em push de tag, o checkout
+          # padrão já é a tag.
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref }}
+
+      - name: Conferir versionName x versão da release
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          set -euo pipefail
+          VERSION_NAME="$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          echo "versionName no build.gradle.kts: $VERSION_NAME"
+          if [ "$VERSION_NAME" != "$VERSAO" ]; then
+            echo "::error title=Versão divergente::versionName ($VERSION_NAME) != versão da release ($VERSAO). Atualize app/build.gradle.kts e o CHANGELOG.md antes de gerar a release."
+            exit 1
+          fi
+
+      - name: Extrair notas do CHANGELOG.md
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: python3 scripts/extrair-notas-release.py "$VERSAO" CHANGELOG.md release-notes.md
+
+      - name: Setup JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Tornar gradlew executável
+        run: chmod +x gradlew
+
+      # Mesma assinatura do CI, mas aqui os secrets são OBRIGATÓRIOS (ver cabeçalho).
+      - name: Preparar keystore de assinatura (obrigatória)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error title=Secrets de assinatura ausentes::Configure KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS e KEY_PASSWORD em Settings > Secrets and variables > Actions. Release sem a keystore fixa quebraria o OAuth do Drive."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > debug.keystore
+          {
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "KEY_ALIAS=$KEY_ALIAS"
+            echo "KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Assinando com a keystore fixa dos secrets (SHA-1 estável para OAuth)."
+
+      - name: Instalar Android SDK platform 36 (tolerante)
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" || true
+
+      - name: Verificar disponibilidade da platform 36
+        run: |
+          if [ ! -d "${ANDROID_SDK_ROOT}/platforms/android-36" ]; then
+            echo "::error title=platform 36 indisponível::platforms;android-36 não foi instalada no runner."
+            exit 1
+          fi
+
+      - name: Testes unitários
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Assemble debug (assinado com a keystore fixa)
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Preparar APK da release
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          set -euo pipefail
+          APK_ORIGEM="$(ls app/build/outputs/apk/debug/*.apk | head -n1)"
+          APK_DESTINO="financeiro-notify-v${VERSAO}.apk"
+          cp "$APK_ORIGEM" "$APK_DESTINO"
+          ls -lh "$APK_DESTINO"
+          echo "APK=$APK_DESTINO" >> "$GITHUB_ENV"
+
+      # Exigir os secrets não garante a keystore certa: conferir o SHA-1 do
+      # certificado do APK contra o esperado (OAuth do Drive depende dele).
+      - name: Verificar SHA-1 do certificado do APK
+        env:
+          SHA1_ESPERADO: "B1:EB:98:57:5C:4E:EA:1B:D8:33:23:C0:22:7E:69:8E:49:F8:2A:E4"
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(find "${ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -V | tail -n1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error title=apksigner ausente::Não encontrei apksigner em ${ANDROID_SDK_ROOT}/build-tools."
+            exit 1
+          fi
+          SAIDA="$("$APKSIGNER" verify --print-certs "$APK")"
+          echo "$SAIDA"
+          SHA1="$(printf '%s' "$SAIDA" | grep -i 'SHA-1 digest' | head -n1 | sed -E 's/.*: *//' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')"
+          echo "SHA-1 do APK: $SHA1"
+          if [ "$SHA1" != "$SHA1_ESPERADO" ]; then
+            echo "::error title=SHA-1 divergente::Certificado do APK ($SHA1) != esperado ($SHA1_ESPERADO). Keystore errada quebraria o OAuth do Drive e a atualização do app."
+            exit 1
+          fi
+
+      - name: Publicar GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.versao.outputs.tag }}
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          set -euo pipefail
+          # Em workflow_dispatch a tag ainda não existe: --target "$GITHUB_SHA"
+          # cria a tag exatamente no commit compilado. Em push de tag, a tag já
+          # existe: --verify-tag garante que ela não é recriada/movida.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            gh release create "$TAG" "$APK" \
+              --target "$GITHUB_SHA" \
+              --title "Financeiro Notificações v${VERSAO}" \
+              --notes-file release-notes.md
+          else
+            gh release create "$TAG" "$APK" \
+              --verify-tag \
+              --title "Financeiro Notificações v${VERSAO}" \
+              --notes-file release-notes.md
+          fi
+          echo "Release publicada: $TAG com $APK"
