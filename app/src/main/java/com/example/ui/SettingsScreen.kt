@@ -163,6 +163,10 @@ fun SettingsScreen(
           }
         }
       }
+
+      item(key = "version_section") {
+        AppVersionCard()
+      }
     }
   }
 
