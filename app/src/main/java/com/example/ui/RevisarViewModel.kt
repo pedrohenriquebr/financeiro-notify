@@ -79,8 +79,8 @@ class RevisarViewModel(
   private val decisoesRepository: DecisoesRepository,
   private val configRepository: ConfigRepository,
   private val estadoRepository: EstadoRepository,
-  /** Após cada gravação de decisão; acerta o aviso que estiver na barra. */
-  private val aoDecidir: suspend () -> Unit = {},
+  /** Após cada tentativa de gravar uma decisão, com o evento gravado ou null se falhou. */
+  private val aoDecidir: suspend (EventoDecisaoEntity?) -> Unit = {},
 ) : ViewModel() {
 
   private data class Dados(
@@ -198,30 +198,35 @@ class RevisarViewModel(
       gravar(AvisoDecisao("Decisão desfeita")) {
         val evento = decisoesRepository.registrarDesfeito(registro)
         ordem.value = ordem.value.copy(foco = evento.grupoId)
+        evento
       }
     }
   }
 
   /** Ignora toques enquanto a gravação anterior não termina. */
-  private fun gravarDecisao(registro: NotificationRecordEntity, acao: suspend () -> Unit) {
+  private fun gravarDecisao(
+    registro: NotificationRecordEntity,
+    acao: suspend () -> EventoDecisaoEntity,
+  ) {
     if (gravacao?.isActive == true) return
     gravacao = viewModelScope.launch {
       gravar(AvisoDecisao("Salvo no celular", desfazer = registro), acao)
     }
   }
 
-  private suspend fun gravar(sucesso: AvisoDecisao, acao: suspend () -> Unit) {
-    val aviso = try {
+  private suspend fun gravar(sucesso: AvisoDecisao, acao: suspend () -> EventoDecisaoEntity) {
+    val evento = try {
       acao()
-      sucesso
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      AvisoDecisao("Não foi possível salvar. Tente de novo.")
+      null
     }
-    _avisos.send(aviso)
+    _avisos.send(
+      if (evento != null) sucesso else AvisoDecisao("Não foi possível salvar. Tente de novo.")
+    )
     try {
-      aoDecidir()
+      aoDecidir(evento)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -263,7 +268,7 @@ class RevisarViewModel(
     private val decisoesRepository: DecisoesRepository,
     private val configRepository: ConfigRepository,
     private val estadoRepository: EstadoRepository,
-    private val aoDecidir: suspend () -> Unit = {},
+    private val aoDecidir: suspend (EventoDecisaoEntity?) -> Unit = {},
   ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {

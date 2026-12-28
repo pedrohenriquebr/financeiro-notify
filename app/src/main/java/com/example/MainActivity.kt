@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.avisos.DestinoAviso
 import com.example.listener.NotificationAccessHelper
@@ -80,6 +81,7 @@ import com.example.ui.UiEvent
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /**
  * Abas da navegação; Ajustes fica na engrenagem do topo.
@@ -132,7 +134,14 @@ class MainActivity : ComponentActivity() {
             decisoesRepository = app.container.decisoesRepository,
             configRepository = app.container.configRepository,
             estadoRepository = app.container.estadoRepository,
-            aoDecidir = app.container.avisosCategorizar::atualizar,
+            aoDecidir = { evento ->
+              // Um aviso não depende do outro: a falha do primeiro não impede o de limite.
+              try {
+                app.container.avisosCategorizar.atualizar()
+              } finally {
+                evento?.let { app.container.avisosLimite.aoDecidir(it) }
+              }
+            },
           )
         )
         val limitesVm: LimitesViewModel = viewModel(
@@ -169,6 +178,10 @@ class MainActivity : ComponentActivity() {
       appViewModel.updatePermissionState(
         NotificationAccessHelper.isNotificationAccessGranted(this)
       )
+    }
+    // Só os adiados pelo silêncio que o WorkManager ainda não entregou; não avalia limites.
+    lifecycleScope.launch {
+      runCatching { (application as FinanceiroApp).container.avisosLimite.entregarAdiados() }
     }
   }
 }
@@ -265,7 +278,7 @@ private fun FinanceiroRootScreen(
   // Voltar do Detalhe aberto por um aviso leva a Revisar.
   LaunchedEffect(destinoAviso) {
     if (destinoAviso != null) {
-      abrirAba(AppTab.REVISAR)
+      abrirAba(if (destinoAviso.limites) AppTab.LIMITES else AppTab.REVISAR)
       detalheId = destinoAviso.registroId
       onDestinoAberto()
     }

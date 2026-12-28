@@ -43,6 +43,8 @@ class AvisosCategorizar(
   private val prefs: AppPreferencesStore,
   private val sdkInt: Int = Build.VERSION.SDK_INT,
   private val horaProvider: () -> Int = { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) },
+  /** Após [confirmar] gravar uma decisão; avalia os alertas de limite. */
+  private val aoConfirmar: suspend (EventoDecisaoEntity) -> Unit = {},
 ) {
 
   private data class Dados(
@@ -102,7 +104,21 @@ class AvisosCategorizar(
    * Grava "gasto" na categoria sugerida. Se o grupo já tem decisão, nada é gravado e o aviso só é
    * acertado; se a categoria deixou de existir, o aviso volta sem ela.
    */
-  suspend fun confirmar(registroId: String, categoriaId: String) = emSerie {
+  suspend fun confirmar(registroId: String, categoriaId: String) {
+    var gravado: EventoDecisaoEntity? = null
+    try {
+      emSerie { confirmarEmSerie(registroId, categoriaId) { gravado = it } }
+    } finally {
+      // A decisão gravada conta nos limites mesmo que a confirmação curta não tenha aparecido.
+      gravado?.let { aoConfirmar(it) }
+    }
+  }
+
+  private suspend fun confirmarEmSerie(
+    registroId: String,
+    categoriaId: String,
+    aoGravar: (EventoDecisaoEntity) -> Unit,
+  ) {
     val registro = dao.buscarRegistroPorId(registroId)
     val categoria = EscolhaCategoria.opcoes(configRepository.observarCategorias().first())
       .firstOrNull { it.id == categoriaId }
@@ -117,6 +133,7 @@ class AvisosCategorizar(
     } else {
       null
     }
+    if (evento != null) aoGravar(evento)
 
     // O aviso pode ter mudado para outra pendência entre o toque e a gravação: não o apaga.
     val ativo = avisoAtivo()

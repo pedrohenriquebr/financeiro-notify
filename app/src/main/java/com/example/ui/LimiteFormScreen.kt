@@ -390,7 +390,8 @@ private fun SecaoAlertas(
   SecaoDoFormulario("Alertas") {
     LinhaComChave(
       titulo = "Alertas deste limite",
-      descricao = "Por enquanto só guarda a preferência: os avisos chegam em uma próxima versão.",
+      descricao = "Só gastos confirmados contam. Cada percentual avisa uma vez por período. " +
+        "Nada é avisado das 22h às 8h.",
       ligado = form.alertas,
       onMudar = { onAlterar(form.copy(alertas = it)) },
       tag = "limite_alertas_switch",
