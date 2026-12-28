@@ -104,6 +104,7 @@ class LimitesViewModel(
     Configuracao(estado != null, categorias, orcamento, metas)
   }
 
+  /** Único cálculo do painel: a aba Limites e o card do Início coletam este mesmo estado. */
   val uiState: StateFlow<LimitesUiState> = combine(
     gastos,
     configuracao,

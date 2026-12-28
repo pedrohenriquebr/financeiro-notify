@@ -416,7 +416,7 @@ private fun CartaoSimples(tag: String, conteudo: @Composable () -> Unit) {
 }
 
 @Composable
-private fun TextoSecundario(texto: String, modifier: Modifier = Modifier) {
+internal fun TextoSecundario(texto: String, modifier: Modifier = Modifier) {
   Text(
     text = texto,
     style = MaterialTheme.typography.bodySmall,
@@ -425,5 +425,5 @@ private fun TextoSecundario(texto: String, modifier: Modifier = Modifier) {
   )
 }
 
-private fun valor(centavos: Long, showSensitive: Boolean): String =
+internal fun valor(centavos: Long, showSensitive: Boolean): String =
   if (showSensitive) UiFormatters.formatarSaldo(centavos) else UiFormatters.VALOR_OCULTO

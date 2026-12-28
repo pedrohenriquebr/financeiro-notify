@@ -34,6 +34,8 @@ data class ProgressoLimite(
   val aRevisarCentavos: Long,
   /** Parte de [confirmadoCentavos] com data de hoje. */
   val confirmadoHojeCentavos: Long,
+  /** Parte de [aRevisarCentavos] com data de hoje. */
+  val aRevisarHojeCentavos: Long,
   /** Inclui hoje. */
   val diasRestantes: Int,
   /** null quando o limite não tem meta por dia. */
@@ -87,7 +89,10 @@ data class MetaPlanejada(
   val limiteLocalId: String?,
 )
 
-/** Conteúdo da tela Limites. Cada limite aparece em um só lugar; nunca há soma entre eles. */
+/**
+ * Conteúdo da tela Limites e do card do Início. Na tela, cada limite aparece em um só lugar; nunca
+ * há soma entre eles.
+ */
 data class PainelLimites(
   val destaques: List<ProgressoLimite> = emptyList(),
   val hoje: List<ProgressoLimite> = emptyList(),
@@ -97,11 +102,28 @@ data class PainelLimites(
   val metas: List<MetaPlanejada> = emptyList(),
 ) {
   val limites: List<ProgressoLimite> get() = destaques + hoje + semana + mes
+
+  /** Meta do dia mostrada no Início: a mesma que abre a tela Limites (a mais antiga). */
+  val destaqueDoDia: ProgressoLimite? get() = destaques.firstOrNull()
+
+  /**
+   * Ativos com maior percentual confirmado primeiro; no empate, vale a ordem da tela Limites. Pode
+   * incluir o [destaqueDoDia], pois aqui conta o período inteiro.
+   */
+  val maisApertados: List<ProgressoLimite>
+    get() = limites
+      .filter { !it.pausado }
+      .sortedByDescending { it.percentual }
+      .take(MAXIMO_MAIS_APERTADOS)
+
+  private companion object {
+    const val MAXIMO_MAIS_APERTADOS = 3
+  }
 }
 
 /**
  * Cálculo dos limites, sem Android e sem relógio próprio: "hoje" e o fuso são parâmetros. Serve à
- * tela Limites e, depois, ao card do Início e aos avisos.
+ * tela Limites, ao card do Início e, depois, aos avisos.
  */
 object CalculoLimites {
 
@@ -201,6 +223,7 @@ object CalculoLimites {
       confirmadoCentavos = confirmados.sumOf { it.centavos },
       aRevisarCentavos = aRevisar.sumOf { it.centavos },
       confirmadoHojeCentavos = confirmados.filter { it.data == hoje }.sumOf { it.centavos },
+      aRevisarHojeCentavos = aRevisar.filter { it.data == hoje }.sumOf { it.centavos },
       diasRestantes = janela.diasRestantes(hoje),
       metaDoDia = metaDoDia(
         limite = limite,

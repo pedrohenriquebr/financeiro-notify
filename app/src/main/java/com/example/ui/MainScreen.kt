@@ -62,6 +62,9 @@ fun MainScreen(
   modifier: Modifier = Modifier,
   /** null sem retrato importado: a tela fica sem a seção de saldos. */
   saldos: SaldosOficiais? = null,
+  /** O mesmo estado da aba Limites; null deixa a tela sem o card. */
+  limites: LimitesUiState? = null,
+  onAbrirLimites: () -> Unit = {},
 ) {
   Box(
     modifier = modifier.fillMaxSize(),
@@ -74,6 +77,18 @@ fun MainScreen(
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      // Presente já durante a carga: um item inserido depois no topo da lista ficaria fora da vista.
+      if (limites != null) {
+        item(key = "limites_inicio") {
+          LimitesInicioCard(
+            state = limites,
+            showSensitive = state.showSensitiveValues,
+            onToggleSensitive = onToggleSensitive,
+            onAbrirLimites = onAbrirLimites,
+          )
+        }
+      }
+
       if (saldos != null) {
         item(key = "saldos_oficiais") {
           SaldosOficiaisCard(

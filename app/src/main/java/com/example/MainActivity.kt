@@ -424,29 +424,34 @@ private fun FinanceiroRootScreen(
             onDesfazer = revisarViewModel::desfazer,
           )
         } else when (currentTab.takeUnless { ajustesAberto }) {
-          AppTab.HOME -> MainScreen(
-            state = state,
-            onOpenNotificationSettings = {
-              runCatching {
-                context.startActivity(NotificationAccessHelper.createNotificationListenerSettingsIntent())
-              }.onFailure {
-                Toast.makeText(context, "Não foi possível abrir os ajustes de notificações.", Toast.LENGTH_SHORT).show()
-              }
-            },
-            onReconnectService = {
-              val ok = NotificationAccessHelper.requestServiceRebind(context)
-              val msg = if (ok) {
-                "Solicitação de reconexão enviada ao sistema."
-              } else {
-                "Não foi possível solicitar reconexão."
-              }
-              Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-            },
-            onSyncNow = viewModel::syncNow,
-            onReconnectDrive = viewModel::connectOrReconnectDrive,
-            onToggleSensitive = viewModel::toggleSensitiveVisibility,
-            saldos = saldos,
-          )
+          AppTab.HOME -> {
+            val limitesState by limitesViewModel.uiState.collectAsStateWithLifecycle()
+            MainScreen(
+              state = state,
+              onOpenNotificationSettings = {
+                runCatching {
+                  context.startActivity(NotificationAccessHelper.createNotificationListenerSettingsIntent())
+                }.onFailure {
+                  Toast.makeText(context, "Não foi possível abrir os ajustes de notificações.", Toast.LENGTH_SHORT).show()
+                }
+              },
+              onReconnectService = {
+                val ok = NotificationAccessHelper.requestServiceRebind(context)
+                val msg = if (ok) {
+                  "Solicitação de reconexão enviada ao sistema."
+                } else {
+                  "Não foi possível solicitar reconexão."
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+              },
+              onSyncNow = viewModel::syncNow,
+              onReconnectDrive = viewModel::connectOrReconnectDrive,
+              onToggleSensitive = viewModel::toggleSensitiveVisibility,
+              saldos = saldos,
+              limites = limitesState,
+              onAbrirLimites = { abrirAba(AppTab.LIMITES) },
+            )
+          }
 
           AppTab.MOVIMENTOS -> {
             val movimentosState by movimentosViewModel.uiState.collectAsStateWithLifecycle()
