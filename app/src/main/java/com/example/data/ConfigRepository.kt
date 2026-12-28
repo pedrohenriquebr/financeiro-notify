@@ -57,9 +57,9 @@ class ConfigRepository(
   }
 
   /**
-   * Troca atômica, incluindo os limites e as regras do arquivo; em caso de exceção, tudo o que havia
-   * antes permanece. Ver em [ConfigDao.trocarConfiguracao] o que acontece com cada limite e com as
-   * regras.
+   * Troca atômica, incluindo os limites, as regras e o lembrete de almoço do arquivo; em caso de
+   * exceção, tudo o que havia antes permanece. Ver em [ConfigDao.trocarConfiguracao] o que acontece
+   * com cada um. Depois, é preciso reprogramar o lembrete (AvisoAlmoco.reprogramar).
    */
   suspend fun importar(nova: ConfigMobileV1) {
     dao.trocarConfiguracao(
@@ -112,6 +112,7 @@ class ConfigRepository(
           ordem = indice,
         )
       },
+      lembreteAlmoco = nova.lembreteAlmoco,
     )
   }
 }

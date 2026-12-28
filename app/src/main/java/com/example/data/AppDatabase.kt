@@ -23,8 +23,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     LimiteCategoriaEntity::class,
     AlertaLimiteEntity::class,
     ConfigRegraEntity::class,
+    LembreteAlmocoEntity::class,
   ],
-  version = 8,
+  version = 9,
   exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -34,6 +35,7 @@ abstract class AppDatabase : RoomDatabase() {
   abstract fun estadoDao(): EstadoDao
   abstract fun limitesDao(): LimitesDao
   abstract fun alertasLimiteDao(): AlertasLimiteDao
+  abstract fun lembreteAlmocoDao(): LembreteAlmocoDao
 
   companion object {
     const val DB_NAME = "financeiro_notificacoes.db"
@@ -294,6 +296,29 @@ abstract class AppDatabase : RoomDatabase() {
       }
     }
 
+    /**
+     * v8 -> v9: só adiciona o lembrete de almoço, vazio (vale o padrão).
+     * O SQL precisa corresponder a [LembreteAlmocoEntity].
+     */
+    val MIGRATION_8_9 = object : Migration(8, 9) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `lembrete_almoco` (
+            `id` INTEGER NOT NULL,
+            `ligado` INTEGER NOT NULL,
+            `horario` TEXT NOT NULL,
+            `dias` TEXT NOT NULL,
+            `categoriaId` TEXT,
+            `limiteId` TEXT,
+            `editadoNoCelular` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+      }
+    }
+
     fun criar(context: Context): AppDatabase {
       return Room.databaseBuilder(
         context.applicationContext,
@@ -308,6 +333,7 @@ abstract class AppDatabase : RoomDatabase() {
           MIGRATION_5_6,
           MIGRATION_6_7,
           MIGRATION_7_8,
+          MIGRATION_8_9,
         )
         .build()
     }

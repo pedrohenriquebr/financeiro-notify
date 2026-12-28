@@ -53,8 +53,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.MonitoredApp
+import com.example.domain.DiaSemana
 import com.example.listener.InstalledAppInfo
 import com.example.listener.InstalledAppsProvider
+import java.time.LocalTime
 
 @Composable
 fun SettingsScreen(
@@ -82,6 +84,11 @@ fun SettingsScreen(
   onToggleOcultarValoresAvisos: (Boolean) -> Unit,
   onPermitirAvisos: () -> Unit,
   onAbrirAjustesAvisos: () -> Unit,
+  lembreteState: LembreteUiState,
+  onToggleLembrete: (Boolean) -> Unit,
+  onHorarioLembrete: (LocalTime) -> Unit,
+  onAlternarDiaLembrete: (DiaSemana) -> Unit,
+  onLiberarLembrete: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -149,6 +156,17 @@ fun SettingsScreen(
           onToggleOcultarValores = onToggleOcultarValoresAvisos,
           onPermitir = onPermitirAvisos,
           onAbrirAjustes = onAbrirAjustesAvisos,
+        )
+      }
+
+      item(key = "lembrete_almoco_section") {
+        LembreteAlmocoCard(
+          state = lembreteState,
+          onToggle = onToggleLembrete,
+          onHorario = onHorarioLembrete,
+          onAlternarDia = onAlternarDiaLembrete,
+          onLiberarImportacao = onLiberarLembrete,
+          onPermitir = onPermitirAvisos,
         )
       }
 

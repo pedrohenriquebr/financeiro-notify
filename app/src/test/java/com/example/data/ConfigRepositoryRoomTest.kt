@@ -5,7 +5,9 @@ import android.net.Uri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.domain.DiaSemana
 import com.example.domain.FormularioLimite
+import com.example.domain.LembreteAlmoco
 import com.example.domain.Limite
 import com.example.domain.NaturezaMovimento
 import com.example.domain.OrigemLimite
@@ -17,8 +19,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +31,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
+import java.time.LocalTime
 
 /** Importação da configuração com Room em memória (dados FICTICIOS). */
 @RunWith(RobolectricTestRunner::class)
@@ -41,6 +46,7 @@ class ConfigRepositoryRoomTest {
   private lateinit var repository: ConfigRepository
   private lateinit var importador: ConfigImportador
   private lateinit var limitesRepository: LimitesRepository
+  private lateinit var lembretes: LembreteAlmocoRepository
 
   @Before
   fun setUp() {
@@ -60,6 +66,7 @@ class ConfigRepositoryRoomTest {
     repository = ConfigRepository(db.configDao(), db.decisoesDao(), decisoes, nowProvider = { AGORA })
     importador = ConfigImportador(context.contentResolver, repository)
     limitesRepository = LimitesRepository(db.limitesDao(), nowProvider = { AGORA })
+    lembretes = LembreteAlmocoRepository(db.lembreteAlmocoDao())
   }
 
   @After
@@ -360,6 +367,100 @@ class ConfigRepositoryRoomTest {
   }
 
   @Test
+  fun `importacao aplica o lembrete de almoco e o arquivo sem o campo o mantem`() = runTest {
+    assertEquals(LembreteAlmoco(), lembretes.ler())
+
+    val doArquivo = arquivoComLembrete(versao = 12L, horario = "11:30", dias = listOf("sex", "seg"))
+    assertEquals("Lembrete de almoço: seg/sex 11:30", repository.resumir(doArquivo).textoLembrete)
+    repository.importar(doArquivo)
+
+    val importado = LembreteAlmoco(
+      ligado = true,
+      horario = LocalTime.of(11, 30),
+      dias = setOf(DiaSemana.SEGUNDA, DiaSemana.SEXTA),
+      categoriaId = ALIMENTACAO,
+      limiteId = "limite-comida-fora",
+      editadoNoCelular = false,
+    )
+    assertEquals(importado, lembretes.ler())
+
+    val semCampo = doArquivo.copy(configVersao = 13L, lembreteAlmoco = null)
+    assertNull(repository.resumir(semCampo).textoLembrete)
+    repository.importar(semCampo)
+    assertEquals(importado, lembretes.ler())
+
+    // Sem edição no celular, o próximo arquivo com o campo troca o lembrete.
+    repository.importar(arquivoComLembrete(versao = 14L, horario = "13:00"))
+    assertEquals(LocalTime.of(13, 0), lembretes.ler().horario)
+  }
+
+  @Test
+  fun `lembrete editado no celular nao e trocado e o resumo avisa`() = runTest {
+    importarFixture()
+    lembretes.setHorario(LocalTime.of(13, 15))
+    lembretes.alternarDia(DiaSemana.QUINTA)
+    val editado = lembretes.ler()
+    assertTrue(editado.editadoNoCelular)
+
+    val nova = arquivoComLembrete(versao = 13L, horario = "11:30", limiteId = null)
+    assertEquals(
+      "Lembrete de almoço: mantido o alterado no celular (seg/ter/qua/qui/sex 13:15). " +
+        "O do arquivo (seg/ter/qua/sex 11:30) não será aplicado.",
+      repository.resumir(nova).textoLembrete,
+    )
+    repository.importar(nova)
+    // Só as referências, que não se editam no celular, seguem o arquivo.
+    assertEquals(editado.copy(limiteId = null), lembretes.ler())
+
+    // A proteção continua nas importações seguintes, até ser desligada em Ajustes.
+    repository.importar(nova.copy(configVersao = 14L))
+    assertEquals(LocalTime.of(13, 15), lembretes.ler().horario)
+
+    lembretes.liberarImportacao()
+    assertEquals(LocalTime.of(13, 15), lembretes.ler().horario)
+    val seguinte = nova.copy(configVersao = 15L)
+    assertEquals(
+      "Lembrete de almoço: seg/ter/qua/sex 11:30",
+      repository.resumir(seguinte).textoLembrete,
+    )
+    repository.importar(seguinte)
+    assertEquals(LocalTime.of(11, 30), lembretes.ler().horario)
+  }
+
+  @Test
+  fun `lembrete desligado no celular antes da primeira importacao continua desligado`() = runTest {
+    lembretes.setLigado(false)
+
+    importarFixture()
+
+    assertFalse(lembretes.ler().ligado)
+  }
+
+  @Test
+  fun `arquivo igual a edicao do celular encerra a protecao`() = runTest {
+    importarFixture()
+    lembretes.setHorario(LocalTime.of(13, 0))
+
+    val igual = arquivoComLembrete(versao = 13L, horario = "13:00")
+    assertEquals("Lembrete de almoço: seg/ter/qua/sex 13:00", repository.resumir(igual).textoLembrete)
+    repository.importar(igual)
+
+    assertFalse(lembretes.ler().editadoNoCelular)
+  }
+
+  @Test
+  fun `edicao sem mudanca nao protege e o ultimo dia nao sai`() = runTest {
+    importarFixture()
+    lembretes.setLigado(true)
+    lembretes.setHorario(LocalTime.NOON)
+    assertFalse(lembretes.ler().editadoNoCelular)
+
+    listOf(DiaSemana.SEGUNDA, DiaSemana.TERCA, DiaSemana.QUARTA, DiaSemana.SEXTA)
+      .forEach { lembretes.alternarDia(it) }
+    assertEquals(setOf(DiaSemana.SEXTA), lembretes.ler().dias)
+  }
+
+  @Test
   fun `sugestao e recentes usam as decisoes gravadas`() = runTest {
     val config = importarFixture()
     val cafe = config.categorias.first { it.nome == "Café" }
@@ -381,6 +482,22 @@ class ConfigRepositoryRoomTest {
   private suspend fun limites(): List<Limite> = limitesRepository.observarLimites().first()
 
   private suspend fun regras(): List<ConfigRegraEntity> = repository.observarRegras().first()
+
+  private fun arquivoComLembrete(
+    versao: Long,
+    horario: String,
+    dias: List<String> = listOf("seg", "ter", "qua", "sex"),
+    limiteId: String? = "limite-comida-fora",
+  ): ConfigMobileV1 = ConfigContract.interpretar(ConfigFixture.texto()).copy(
+    configVersao = versao,
+    lembreteAlmoco = LembreteAlmocoConfigV1(
+      ligado = true,
+      horario = horario,
+      dias = dias,
+      categoriaId = ALIMENTACAO,
+      limiteId = limiteId,
+    ),
+  )
 
   private suspend fun importarFixture(): ConfigMobileV1 {
     val config = ConfigContract.interpretar(ConfigFixture.texto())
@@ -424,5 +541,6 @@ class ConfigRepositoryRoomTest {
 
   private companion object {
     const val AGORA = 1_894_701_800_000L
+    const val ALIMENTACAO = "11111111-1111-4111-8111-111111111111"
   }
 }

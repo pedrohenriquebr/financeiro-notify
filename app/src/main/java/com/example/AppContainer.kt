@@ -2,8 +2,10 @@ package com.example
 
 import android.content.Context
 import com.example.avisos.AlertasLimiteWorker
+import com.example.avisos.AvisoAlmoco
 import com.example.avisos.AvisosCategorizar
 import com.example.avisos.AvisosLimite
+import com.example.avisos.LembreteAlmocoWorker
 import com.example.data.AppDatabase
 import com.example.data.AppPreferencesStore
 import com.example.data.CaptureRepository
@@ -13,6 +15,7 @@ import com.example.data.DecisoesRepository
 import com.example.data.EstadoImportador
 import com.example.data.EstadoRepository
 import com.example.data.FinanceiroDao
+import com.example.data.LembreteAlmocoRepository
 import com.example.data.LimitesRepository
 import com.example.sync.DriveApiClient
 import com.example.sync.DriveAuthManager
@@ -69,6 +72,21 @@ class AppContainer(context: Context) {
     limitesRepository = limitesRepository,
     prefs = preferencesStore,
     agendarEntrega = { atrasoMs -> AlertasLimiteWorker.agendar(appContext, atrasoMs) },
+  )
+
+  val lembreteAlmocoRepository: LembreteAlmocoRepository =
+    LembreteAlmocoRepository(dao = database.lembreteAlmocoDao())
+
+  val avisoAlmoco: AvisoAlmoco = AvisoAlmoco(
+    context = appContext,
+    dao = dao,
+    lembreteRepository = lembreteAlmocoRepository,
+    decisoesRepository = decisoesRepository,
+    configRepository = configRepository,
+    estadoRepository = estadoRepository,
+    limitesRepository = limitesRepository,
+    prefs = preferencesStore,
+    agenda = LembreteAlmocoWorker.agenda(appContext),
   )
 
   val avisosCategorizar:AvisosCategorizar = AvisosCategorizar(
