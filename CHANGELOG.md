@@ -8,6 +8,14 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.5.0] - 2026-12-28
+
+### Adicionado
+
+- Limites e metas configuráveis por período (diário, semanal e mensal), editáveis no celular
+- Meta do dia recalculada a partir do envelope mensal, mostrada no Início com os limites mais apertados
+- Alertas de limite e meta do dia ao atingir os limiares configurados (padrão 80% e 100%), uma vez por período
+
 ## [1.4.0] - 2026-12-28
 
 ### Adicionado
