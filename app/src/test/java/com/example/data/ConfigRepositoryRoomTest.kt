@@ -262,19 +262,87 @@ class ConfigRepositoryRoomTest {
   }
 
   @Test
-  fun `edicao no celular mantem a origem e a proxima importacao sobrescreve`() = runTest {
+  fun `limite editado no celular nao e sobrescrito e o resumo avisa`() = runTest {
     val fixture = importarFixture()
-    val importado = limites().single()
 
-    limitesRepository.salvar(FormularioLimite.de(importado).copy(valor = "300,00"))
-    val editado = limites().single()
-    assertEquals(30_000L, editado.valorCentavos)
-    assertEquals(OrigemLimite.IMPORTADO, editado.origem)
+    limitesRepository.salvar(FormularioLimite.de(limites().single()).copy(valor = "300,00"))
+    val editado = db.configDao().listarLimites().single()
+    assertEquals(30_000L, editado.limite.valorCentavos)
+    assertEquals("importado", editado.limite.origem)
+    assertTrue(editado.limite.editadoNoCelular)
 
-    val nova = fixture.copy(configVersao = 13L)
-    assertEquals("1 limite atualizado", repository.resumir(nova).textoLimites)
+    val cafe = fixture.categorias.first { it.nome == "Café" }
+    val nova = fixture.copy(
+      configVersao = 13L,
+      limites = listOf(
+        fixture.limites.single().copy(valorCentavos = 20_000L, categoriaIds = listOf(cafe.id)),
+      ),
+    )
+    assertEquals(
+      "Limites mantidos como estão no celular (1): Comida fora",
+      repository.resumir(nova).textoLimites,
+    )
     repository.importar(nova)
-    assertEquals(importado, limites().single())
+
+    // Nem os campos nem as categorias do limite mudam.
+    assertEquals(listOf(editado), db.configDao().listarLimites())
+
+    // A proteção continua nas importações e edições seguintes.
+    limitesRepository.salvar(FormularioLimite.de(limites().single()).copy(valor = "310,00"))
+    repository.importar(nova.copy(configVersao = 14L))
+    assertEquals(31_000L, limites().single().valorCentavos)
+  }
+
+  @Test
+  fun `limite manual com o mesmo ID do arquivo e preservado`() = runTest {
+    limitesRepository.salvar(
+      FormularioLimite(
+        id = "limite-comida-fora",
+        criadoEmMs = AGORA,
+        nome = "Meu limite",
+        valor = "50,00",
+      )
+    )
+    val manual = db.configDao().listarLimites().single()
+    assertFalse(manual.limite.editadoNoCelular)
+
+    val previa = importador.preparar(arquivo(ConfigFixture.texto()))
+    assertEquals(
+      "Limites mantidos como estão no celular (1): Meu limite",
+      previa.resumo.textoLimites,
+    )
+    repository.importar(previa.config)
+
+    assertEquals(listOf(manual), db.configDao().listarLimites())
+  }
+
+  @Test
+  fun `importacao automatica ignora versao igual ou antiga sem gravar`() = runTest {
+    val fixture = importarFixture()
+    val anterior = db.configDao().lerConfiguracao()
+
+    assertEquals(
+      ResultadoImportacaoConfig.IGNORADO_VERSAO_IGUAL,
+      repository.importarAutomatico(fixture.copy(metas = emptyList())),
+    )
+    assertEquals(
+      ResultadoImportacaoConfig.IGNORADO_VERSAO_ANTIGA,
+      repository.importarAutomatico(fixture.copy(configVersao = 11L, metas = emptyList())),
+    )
+    assertEquals(anterior, db.configDao().lerConfiguracao())
+  }
+
+  @Test
+  fun `importacao automatica grava versao nova preservando o limite editado`() = runTest {
+    val fixture = importarFixture()
+    limitesRepository.salvar(FormularioLimite.de(limites().single()).copy(valor = "300,00"))
+
+    val nova = fixture.copy(configVersao = 13L, metas = emptyList())
+    assertEquals(ResultadoImportacaoConfig.IMPORTADO, repository.importarAutomatico(nova))
+
+    assertEquals(13L, repository.observarEstado().first()?.configVersao)
+    assertEquals(emptyList<ConfigMetaEntity>(), repository.observarMetas().first())
+    assertEquals(30_000L, limites().single().valorCentavos)
   }
 
   @Test

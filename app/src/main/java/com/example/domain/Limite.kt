@@ -37,7 +37,7 @@ enum class ModoMetaDiaria(val codigo: String) {
 
 /** De onde veio o limite; [codigo] é o valor gravado no banco. */
 enum class OrigemLimite(val codigo: String) {
-  /** Criado no celular; a importação só o altera se o arquivo trouxer o mesmo ID. */
+  /** Criado no celular; a importação nunca o altera. */
   MANUAL("manual"),
 
   /** Veio na configuração do desktop. */
@@ -82,8 +82,8 @@ data class Limite(
   val prazoMeta: String? = null,
   val criadoEmMs: Long = 0L,
   /**
-   * Editar no celular um limite importado não muda a origem: a próxima importação que o trouxer
-   * sobrescreve a edição.
+   * Editar no celular um limite importado não muda a origem, mas o marca como editado: a partir
+   * daí a importação não o sobrescreve.
    */
   val origem: OrigemLimite = OrigemLimite.MANUAL,
 ) {

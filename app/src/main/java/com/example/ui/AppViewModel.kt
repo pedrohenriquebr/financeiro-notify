@@ -18,6 +18,7 @@ import com.example.data.EstadoRecusadoException
 import com.example.data.EventoDecisaoEntity
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
+import com.example.domain.DecisoesDesktop
 import com.example.domain.DiaSemana
 import com.example.domain.ResumoImportacao
 import com.example.domain.ResumoImportacaoEstado
@@ -97,6 +98,8 @@ data class EstadoUiState(
   /** Preenchido enquanto aguarda Confirmar ou Cancelar. */
   val resumo: ResumoImportacaoEstado? = null,
   val erro: String? = null,
+  /** Destino das decisões segundo o retrato em uso. */
+  val decisoes: DecisoesDesktop = DecisoesDesktop(),
 )
 
 sealed interface UiEvent {
@@ -298,8 +301,9 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
   val estadoState: StateFlow<EstadoUiState> = combine(
     container.estadoRepository.observarMeta(),
     importacaoEstadoFlow,
-  ) { atual, importacao ->
-    importacao.copy(atual = atual)
+    container.estadoRepository.observarDecisoesDesktop(),
+  ) { atual, importacao, decisoes ->
+    importacao.copy(atual = atual, decisoes = decisoes)
   }.stateIn(
     scope = viewModelScope,
     started = SharingStarted.WhileSubscribed(5_000),

@@ -21,7 +21,7 @@ import java.io.File
 import java.lang.reflect.Proxy
 
 /**
- * Migrações da v1 à v9 (dados FICTICIOS).
+ * Migrações da v1 à v10 (dados FICTICIOS).
  *
  * O banco v1 é montado em arquivo com o SQL do esquema exportado (schemas/.../1.json), lido do
  * disco porque testes unitários rodam com o módulo app como diretório de trabalho. Assim não é
@@ -351,6 +351,43 @@ class AppDatabaseMigrationTest {
       val nulo = cheio.copy(categoriaId = null, limiteId = null, editadoNoCelular = false)
       lembreteDao.gravar(nulo)
       assertEquals(nulo, lembreteDao.buscar())
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `migracao da v9 preserva os limites sem marca de edicao e cria as decisoes vazias`() = runTest {
+    criarBancoV9()
+
+    val db = AppDatabase.criar(context)
+    try {
+      val limite = db.configDao().listarLimites().single().limite
+      assertEquals("limite-1", limite.id)
+      assertEquals("importado", limite.origem)
+      assertEquals(false, limite.editadoNoCelular)
+      assertEquals(listOf("conta-1"), db.estadoDao().lerRetrato().contas.map { it.id })
+
+      val estadoDao = db.estadoDao()
+      assertEquals(emptyList<EstadoEventoEntity>(), estadoDao.observarEventos().first())
+      val eventos = listOf(
+        EstadoEventoEntity("evento-1", EstadoEventoEntity.APLICADO, null),
+        EstadoEventoEntity("evento-2", EstadoEventoEntity.PENDENTE, "Motivo fictício"),
+      )
+      estadoDao.inserirEventos(eventos)
+      assertEquals(eventos, estadoDao.observarEventos().first())
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Banco v8 com a migração 8 -> 9 do app aplicada. */
+  private fun criarBancoV9() {
+    criarBancoV8()
+    val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(AppDatabase.DB_NAME), null)
+    try {
+      AppDatabase.MIGRATION_8_9.migrate(comoSupport(db))
+      db.version = 9
     } finally {
       db.close()
     }

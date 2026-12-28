@@ -103,6 +103,48 @@ class EstadoContractTest {
     assertRecusa("data de geração", trocar("2026-12-28T12:00:00Z", "2026-12-28T99:00:00Z"))
   }
 
+  @Test
+  fun `decisoes ausentes viram listas vazias e presentes sao lidas`() {
+    val semCampos = EstadoContract.interpretar(fixture)
+    assertEquals(emptyList<String>(), semCampos.eventosAplicados)
+    assertEquals(emptyList<EventoNaoAplicadoV1>(), semCampos.eventosRejeitados)
+    assertEquals(emptyList<EventoNaoAplicadoV1>(), semCampos.eventosPendentes)
+
+    val comCampos = EstadoContract.interpretar(
+      comDecisoes(
+        aplicados = """"e-1"""",
+        rejeitados = """{"eventoId":"e-2","motivo":"Motivo A"}""",
+        pendentes = """{"eventoId":"e-3","motivo":"Motivo B"}""",
+      )
+    )
+    assertEquals(listOf("e-1"), comCampos.eventosAplicados)
+    assertEquals(listOf(EventoNaoAplicadoV1("e-2", "Motivo A")), comCampos.eventosRejeitados)
+    assertEquals(listOf(EventoNaoAplicadoV1("e-3", "Motivo B")), comCampos.eventosPendentes)
+  }
+
+  @Test
+  fun `recusa decisao repetida, sem ID ou sem motivo`() {
+    val item = """{"eventoId":"e-1","motivo":"Motivo A"}"""
+    assertRecusa("ID repetido", comDecisoes(aplicados = """"e-1","e-1""""))
+    assertRecusa("ID repetido", comDecisoes(aplicados = """"e-1"""", rejeitados = item))
+    assertRecusa("ID repetido", comDecisoes(aplicados = """"e-1"""", pendentes = item))
+    assertRecusa("ID repetido", comDecisoes(rejeitados = item, pendentes = item))
+    assertRecusa("sem ID", comDecisoes(aplicados = """" """"))
+    assertRecusa("sem motivo", comDecisoes(pendentes = """{"eventoId":"e-1","motivo":" "}"""))
+    assertRecusa("não é um retrato", comDecisoes(rejeitados = """{"eventoId":"e-1"}"""))
+  }
+
+  /** A fixture com as três listas preenchidas com o JSON dado. */
+  private fun comDecisoes(
+    aplicados: String = "",
+    rejeitados: String = "",
+    pendentes: String = "",
+  ): String = trocar(
+    "\"schemaVersion\":1",
+    "\"schemaVersion\":1,\"eventosAplicados\":[$aplicados]," +
+      "\"eventosRejeitados\":[$rejeitados],\"eventosPendentes\":[$pendentes]",
+  )
+
   /** Garante que o trecho existe uma única vez, para o teste não passar por engano. */
   private fun trocar(de: String, para: String): String {
     assertEquals("Trecho deve ser único na fixture: $de", 2, fixture.split(de).size)

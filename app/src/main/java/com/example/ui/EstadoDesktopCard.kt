@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.ResumoImportacaoEstado
 
@@ -67,6 +68,22 @@ internal fun EstadoDesktopCard(
           InfoRow("Conciliação", UiFormatters.rotuloConciliacao(atual.conciliadoAte))
         }
       }
+      state.decisoes.textoContagem?.let { contagem ->
+        Column(
+          modifier = Modifier.testTag("estado_decisoes"),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          (listOf(contagem) + state.decisoes.textosMotivos).forEach {
+            Text(
+              text = it,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
       if (state.erro != null) {
         Text(
           text = state.erro,
@@ -105,6 +122,15 @@ internal fun ConfirmarEstadoDialog(
         Text("Contas: ${resumo.contasAntes} → ${resumo.contasDepois}")
         Text("Transações: ${resumo.transacoesAntes} → ${resumo.transacoesDepois}")
         Text(UiFormatters.rotuloConciliacao(resumo.conciliadoAte))
+        if (resumo.quedaBrusca) {
+          Text(
+            text = "O retrato novo tem bem menos transações: " +
+              "${resumo.transacoesAntes} → ${resumo.transacoesDepois}. Importar mesmo assim?",
+            color = MaterialTheme.colorScheme.error,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.testTag("estado_queda_brusca"),
+          )
+        }
       }
     },
     confirmButton = {

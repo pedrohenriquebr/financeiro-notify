@@ -41,6 +41,23 @@ data class EstadoTransacaoEntity(
   val transferencia: Boolean,
 )
 
+/** Destino, no desktop, de uma decisão do celular; trocada junto do retrato. */
+@Entity(tableName = "estado_eventos")
+data class EstadoEventoEntity(
+  @PrimaryKey
+  val eventoId: String,
+  /** [APLICADO], [REJEITADO] ou [PENDENTE]. */
+  val situacao: String,
+  /** null em decisão aplicada. */
+  val motivo: String?,
+) {
+  companion object {
+    const val APLICADO = "aplicado"
+    const val REJEITADO = "rejeitado"
+    const val PENDENTE = "pendente"
+  }
+}
+
 /** Linha única com a versão importada; ausente antes do primeiro retrato. */
 @Entity(tableName = "estado_meta")
 data class EstadoMetaEntity(

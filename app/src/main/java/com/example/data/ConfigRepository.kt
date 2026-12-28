@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 
+/** Resultado de [ConfigRepository.importarAutomatico]. Só [IMPORTADO] grava. */
+enum class ResultadoImportacaoConfig { IMPORTADO, IGNORADO_VERSAO_IGUAL, IGNORADO_VERSAO_ANTIGA }
+
 /**
  * Configuração importada do desktop. Só desce: o celular não cria, renomeia nem apaga categorias.
  * A lista em grupos e a busca vêm de [EscolhaCategoria] sobre [observarCategorias].
@@ -54,6 +57,33 @@ class ConfigRepository(
     val atual = dao.lerConfiguracao()
     ConfigContract.exigirVersaoMaisNova(nova.configVersao, atual.estado?.configVersao)
     return ResumoImportacao.calcular(atual, nova)
+  }
+
+  /**
+   * Para o canal automático (ainda não ligado). [nova] já deve ter passado por
+   * [ConfigContract.interpretar]. Versão igual ou mais antiga não lança nem grava; versão nova
+   * segue o mesmo caminho de [importar], com as mesmas proteções. Depois de
+   * [ResultadoImportacaoConfig.IMPORTADO], cabe ao chamador reprogramar o lembrete
+   * (AvisoAlmoco.reprogramar).
+   */
+  suspend fun importarAutomatico(nova: ConfigMobileV1): ResultadoImportacaoConfig {
+    versaoIgnorada(nova.configVersao)?.let { return it }
+    return try {
+      importar(nova)
+      ResultadoImportacaoConfig.IMPORTADO
+    } catch (e: ConfigRecusadaException) {
+      // Outra importação pode ter gravado entre a conferência acima e a transação.
+      versaoIgnorada(nova.configVersao) ?: throw e
+    }
+  }
+
+  private suspend fun versaoIgnorada(nova: Long): ResultadoImportacaoConfig? {
+    val atual = dao.buscarEstado()?.configVersao ?: return null
+    return when {
+      nova == atual -> ResultadoImportacaoConfig.IGNORADO_VERSAO_IGUAL
+      nova < atual -> ResultadoImportacaoConfig.IGNORADO_VERSAO_ANTIGA
+      else -> null
+    }
   }
 
   /**
