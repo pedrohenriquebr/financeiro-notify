@@ -15,6 +15,14 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.8.0",
+      data = "2026-12-28",
+      itens = listOf(
+        "Lembrete de almoço no app: aviso local às 12:00 em seg/ter/qua/sex (configurável em Ajustes), com o gasto confirmado do dia e o progresso do limite semanal Comida fora",
+        "Lembrete de almoço configurável pelo arquivo de configuração do desktop, sem sobrescrever edição feita no celular",
+      ),
+    ),
+    Release(
       versao = "1.7.0",
       data = "2026-12-28",
       itens = listOf(
