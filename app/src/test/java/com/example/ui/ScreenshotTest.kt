@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
+import com.example.domain.PeriodoMes
+import com.example.domain.ResumoMovimentos
 import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -14,6 +16,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.YearMonth
+import java.time.ZoneOffset
 
 /**
  * Screenshots reais das telas Compose via Roborazzi sobre Robolectric (sem emulador).
@@ -100,6 +104,72 @@ class ScreenshotTest {
       }
     }
     composeRule.onRoot().captureRoboImage("../docs/screenshots/ajustes.png")
+  }
+
+  @Test
+  fun movimentosComDados() {
+    capturarMovimentos(movimentosFicticios(), showSensitive = true, arquivo = "movimentos.png")
+  }
+
+  @Test
+  fun movimentosValoresOcultos() {
+    capturarMovimentos(movimentosFicticios(), showSensitive = false, arquivo = "movimentos-ocultos.png")
+  }
+
+  @Test
+  fun movimentosMesVazio() {
+    capturarMovimentos(emptyList(), showSensitive = false, arquivo = "movimentos-vazio.png")
+  }
+
+  private fun capturarMovimentos(
+    registros: List<NotificationRecordEntity>,
+    showSensitive: Boolean,
+    arquivo: String,
+  ) {
+    val mes = YearMonth.of(2026, 12)
+    val periodo = PeriodoMes.de(mes, ZoneOffset.ofHours(-3))
+    composeRule.setContent {
+      MyApplicationTheme {
+        Surface {
+          MovimentosScreen(
+            state = MovimentosUiState(
+              mes = mes,
+              resumo = ResumoMovimentos.calcular(registros, periodo),
+            ),
+            showSensitive = showSensitive,
+            onMesAnterior = {},
+            onProximoMes = {},
+            onToggleSensitive = {},
+          )
+        }
+      }
+    }
+    composeRule.onRoot().captureRoboImage("../docs/screenshots/$arquivo")
+  }
+
+  private fun movimentosFicticios(): List<NotificationRecordEntity> {
+    val base = estadoConectado().recentRecords
+    val compra = base.first { it.tipo == "compra" }
+    return base + listOf(
+      compra.copy(
+        id = "exemplo-4",
+        chaveNotificacao = "chave-ficticia-exemplo-4",
+        quandoMs = compra.quandoMs - 3_600_000L,
+        situacao = "negada",
+        titulo = "Compra negada",
+        texto = "Compra de R$ 123,45 em Mercado Exemplo negada.",
+      ),
+      compra.copy(
+        id = "exemplo-5",
+        chaveNotificacao = "chave-ficticia-exemplo-5",
+        quandoMs = compra.quandoMs - 7_200_000L,
+        valorCentavos = 20_000L,
+        tipo = "aplicacao",
+        estabelecimento = null,
+        titulo = "Porquinho",
+        texto = "R$ 200,00 guardados no Porquinho.",
+      ),
+    )
   }
 
   private fun estadoConectado(): AppUiState {

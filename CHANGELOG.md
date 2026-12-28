@@ -8,6 +8,18 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.2.0] - 2026-12-28
+
+### Adicionado
+
+- Aba Movimentos: capturas do mês, com navegação entre meses
+- Totais do mês com o rótulo "Prévia, não conciliado"
+- Motivo visível nos itens que ficam fora da soma
+
+### Segurança
+
+- APK publicado não é mais depurável
+
 ## [1.1.0] - 2026-12-27
 
 ### Adicionado

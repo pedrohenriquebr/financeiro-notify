@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -50,12 +51,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.listener.NotificationAccessHelper
 import com.example.ui.AppViewModel
 import com.example.ui.MainScreen
+import com.example.ui.MovimentosScreen
+import com.example.ui.MovimentosViewModel
 import com.example.ui.SettingsScreen
 import com.example.ui.UiEvent
 import com.example.ui.theme.MyApplicationTheme
 
 private enum class AppTab(val label: String) {
   HOME("Principal"),
+  MOVIMENTOS("Movimentos"),
   SETTINGS("Ajustes"),
 }
 
@@ -79,7 +83,10 @@ class MainActivity : ComponentActivity() {
         val vm: AppViewModel = viewModel(
           factory = AppViewModel.Factory(app.container)
         )
-        FinanceiroRootScreen(viewModel = vm)
+        val movimentosVm: MovimentosViewModel = viewModel(
+          factory = MovimentosViewModel.Factory(app.container.dao)
+        )
+        FinanceiroRootScreen(viewModel = vm, movimentosViewModel = movimentosVm)
       }
     }
   }
@@ -96,7 +103,10 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FinanceiroRootScreen(viewModel: AppViewModel) {
+private fun FinanceiroRootScreen(
+  viewModel: AppViewModel,
+  movimentosViewModel: MovimentosViewModel,
+) {
   val context = LocalContext.current
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
@@ -132,7 +142,7 @@ private fun FinanceiroRootScreen(viewModel: AppViewModel) {
     )
   }
 
-  if (currentTab == AppTab.SETTINGS) {
+  if (currentTab != AppTab.HOME) {
     BackHandler { currentTab = AppTab.HOME }
   }
 
@@ -147,7 +157,7 @@ private fun FinanceiroRootScreen(viewModel: AppViewModel) {
               text = if (currentTab == AppTab.HOME) {
                 stringResource(R.string.app_name)
               } else {
-                "Ajustes"
+                currentTab.label
               }
             )
           }
@@ -163,6 +173,13 @@ private fun FinanceiroRootScreen(viewModel: AppViewModel) {
               icon = { Icon(Icons.Rounded.Home, contentDescription = "Principal") },
               label = { Text(AppTab.HOME.label) },
               modifier = Modifier.testTag("nav_home"),
+            )
+            NavigationBarItem(
+              selected = currentTab == AppTab.MOVIMENTOS,
+              onClick = { currentTab = AppTab.MOVIMENTOS },
+              icon = { Icon(Icons.Rounded.SwapVert, contentDescription = "Movimentos") },
+              label = { Text(AppTab.MOVIMENTOS.label) },
+              modifier = Modifier.testTag("nav_movimentos"),
             )
             NavigationBarItem(
               selected = currentTab == AppTab.SETTINGS,
@@ -188,6 +205,13 @@ private fun FinanceiroRootScreen(viewModel: AppViewModel) {
               icon = { Icon(Icons.Rounded.Home, contentDescription = "Principal") },
               label = { Text(AppTab.HOME.label) },
               modifier = Modifier.testTag("rail_home"),
+            )
+            NavigationRailItem(
+              selected = currentTab == AppTab.MOVIMENTOS,
+              onClick = { currentTab = AppTab.MOVIMENTOS },
+              icon = { Icon(Icons.Rounded.SwapVert, contentDescription = "Movimentos") },
+              label = { Text(AppTab.MOVIMENTOS.label) },
+              modifier = Modifier.testTag("rail_movimentos"),
             )
             NavigationRailItem(
               selected = currentTab == AppTab.SETTINGS,
@@ -222,6 +246,17 @@ private fun FinanceiroRootScreen(viewModel: AppViewModel) {
             onReconnectDrive = viewModel::connectOrReconnectDrive,
             onToggleSensitive = viewModel::toggleSensitiveVisibility,
           )
+
+          AppTab.MOVIMENTOS -> {
+            val movimentosState by movimentosViewModel.uiState.collectAsStateWithLifecycle()
+            MovimentosScreen(
+              state = movimentosState,
+              showSensitive = state.showSensitiveValues,
+              onMesAnterior = movimentosViewModel::mesAnterior,
+              onProximoMes = movimentosViewModel::proximoMes,
+              onToggleSensitive = viewModel::toggleSensitiveVisibility,
+            )
+          }
 
           AppTab.SETTINGS -> SettingsScreen(
             state = state,

@@ -1,6 +1,8 @@
 package com.example.ui
 
+import com.example.domain.MotivoForaDaSoma
 import java.time.Instant
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -12,6 +14,11 @@ object UiFormatters {
 
   private val dateTimeFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss", Locale("pt", "BR"))
+
+  private val mesFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMMM 'de' yyyy", Locale("pt", "BR"))
+
+  const val VALOR_OCULTO = "R$ •••••"
 
   fun formatarCentavos(centavos: Long?, moeda: String?, sinal: Int?): String {
     if (centavos == null) return "Valor indisponível"
@@ -48,6 +55,21 @@ object UiFormatters {
     return Instant.ofEpochMilli(timestampMs)
       .atZone(ZoneId.systemDefault())
       .format(dateTimeFormatter)
+  }
+
+  /** Ex.: "Dezembro de 2026". */
+  fun formatarMes(mes: YearMonth): String =
+    mes.format(mesFormatter).replaceFirstChar { it.uppercase(Locale.ROOT) }
+
+  fun rotuloMotivoForaDaSoma(motivo: MotivoForaDaSoma): String {
+    return when (motivo) {
+      MotivoForaDaSoma.NAO_EFETIVADA -> "não efetivada"
+      MotivoForaDaSoma.SEM_VALOR -> "sem valor"
+      MotivoForaDaSoma.SEM_SINAL -> "sem direção (entrada ou saída)"
+      MotivoForaDaSoma.MOEDA_NAO_BRL -> "moeda estrangeira ou não identificada"
+      MotivoForaDaSoma.MARCADA_PARA_REVISAO -> "marcada para revisão"
+      MotivoForaDaSoma.AVISO_REPETIDO -> "aviso repetido, já contado"
+    }
   }
 
   fun rotuloBanco(slug: String): String {
