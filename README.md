@@ -25,7 +25,7 @@ Aplicativo Android nativo (Kotlin + Jetpack Compose Material 3) de uso pessoal p
    - Tipo de aplicativo: **Android**.
    - Nome do pacote (`applicationId`): `com.aistudio.financeironotificacoes.krmqpv` (definido em `app/build.gradle.kts`).
    - Impressão digital **SHA-1** do certificado da keystore usada para assinar o APK.
-   - **Importante:** não crie client secret, service account nem arquivo `credentials.json`. O app usa `AuthorizationClient` (Google Identity Services) com fluxo nativo OAuth sem segredo embutido.
+   - **Importante:** não crie client secret, service account nem arquivo `credentials.json` para o app (a conta de serviço do canal automático é usada só no desktop). O app usa `AuthorizationClient` (Google Identity Services) com fluxo nativo OAuth sem segredo embutido.
 
 ### Cuidados com a keystore
 - Use **sempre a mesma keystore** para compilar suas atualizações.
@@ -104,6 +104,20 @@ O Android 15+ pode ocultar de `NotificationListenerService` conteúdos classific
 - Em **Ajustes → Google Drive**, copie o **ID da pasta** ou toque em **Abrir no Drive**.
 - Compartilhe essa pasta como **Leitor** com a conta usada pelo seu agente externo.
 - Se a pasta for excluída ou enviada para a lixeira, o app exibe erro visível e oferece o botão **Criar nova pasta no Drive** — nunca recria silenciosamente.
+
+### Canal automático (desktop → celular)
+
+Desligado por padrão. A importação manual em **Ajustes** continua funcionando com ele ligado ou desligado.
+
+1. Em **Ajustes → Canal automático**, toque em **Criar caixas**. O app cria na sua pasta `config-mobile-atual.json` e `estado-mobile-atual.json`, com um conteúdo provisório (`schemaVersion: 0`) que nenhuma importação aceita. Repetir a ação reaproveita as caixas existentes.
+2. No Google Drive, compartilhe **os dois arquivos** como **Editor** com a conta de serviço do canal. A credencial dela fica só no desktop, nunca no app.
+3. Depois do teste real do canal, ligue **Importar automaticamente**. O app confere as caixas ao abrir e a cada 6 horas, com internet.
+
+- Quem publica deve **atualizar o conteúdo** dos dois arquivos, mantendo o ID. Um arquivo novo com o mesmo nome, criado por outra conta, não é visível ao app com `drive.file`.
+- O conteúdo segue os mesmos contratos e limites de tamanho da importação manual (2 MB para a configuração, 10 MB para o retrato). Versão igual ou mais antiga é ignorada.
+- Um retrato com menos da metade das transações do atual (a partir de 20) não é importado: aparece no cartão, à espera de **Importar mesmo assim**.
+- Se uma caixa precisar ser recriada, o automático desliga: compartilhe a nova antes de religar.
+- Falhas aparecem no cartão e não apagam nada. As de rede e autorização são repetidas depois.
 
 ## 5. Contrato JSON v1 (regras para o consumidor)
 

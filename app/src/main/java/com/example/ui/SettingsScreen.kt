@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.MonitoredApp
+import com.example.data.QuedaBruscaPendente
 import com.example.domain.DiaSemana
 import com.example.listener.InstalledAppInfo
 import com.example.listener.InstalledAppsProvider
@@ -89,6 +90,9 @@ fun SettingsScreen(
   onHorarioLembrete: (LocalTime) -> Unit,
   onAlternarDiaLembrete: (DiaSemana) -> Unit,
   onLiberarLembrete: () -> Unit,
+  onCriarCaixas: () -> Unit,
+  onToggleCanal: (Boolean) -> Unit,
+  onConfirmarQuedaBrusca: (QuedaBruscaPendente) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -133,6 +137,18 @@ fun SettingsScreen(
 
       item(key = "estado_section") {
         EstadoDesktopCard(state = estadoState, onImport = onImportEstado)
+      }
+
+      item(key = "canal_automatico_section") {
+        CanalAutomaticoCard(
+          canal = state.canal,
+          driveConectado = !state.driveFolderId.isNullOrBlank() && !state.driveReconnectRequired,
+          ocupado = state.isWorking,
+          estadoVersaoAtual = estadoState.atual?.estadoVersao,
+          onCriarCaixas = onCriarCaixas,
+          onToggle = onToggleCanal,
+          onConfirmarQuedaBrusca = onConfirmarQuedaBrusca,
+        )
       }
 
       item(key = "apps_section") {

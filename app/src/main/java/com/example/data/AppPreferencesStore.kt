@@ -38,6 +38,7 @@ data class AppPrefsSnapshot(
   val ultimoEnvioEventosMs: Long?,
   val ultimoErroEventos: String?,
   val avisos: AvisosPrefs,
+  val canal: CanalAutomaticoPrefs,
 )
 
 /** Arquivo de eventos em envio, persistido para que a retomada repita o mesmo conteúdo. */
@@ -87,8 +88,20 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
       ultimoEnvioEventosMs = prefs[KEY_EVENTOS_ULTIMO_ENVIO],
       ultimoErroEventos = prefs[KEY_EVENTOS_ULTIMO_ERRO],
       avisos = lerAvisos(prefs),
+      canal = lerCanal(prefs),
     )
   }
+
+  suspend fun getCanal(): CanalAutomaticoPrefs = lerCanal(dataStore.data.first())
+
+  /** Lê, altera e grava de forma atômica; devolve o que ficou gravado. */
+  suspend fun editarCanal(
+    alterar: (CanalAutomaticoPrefs) -> CanalAutomaticoPrefs,
+  ): CanalAutomaticoPrefs = lerCanal(
+    dataStore.edit { prefs ->
+      prefs[KEY_CANAL_AUTOMATICO] = json.encodeToString(alterar(lerCanal(prefs)))
+    }
+  )
 
   suspend fun getAvisosPrefs(): AvisosPrefs = lerAvisos(dataStore.data.first())
 
@@ -262,6 +275,12 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     )
   }
 
+  private fun lerCanal(prefs: Preferences): CanalAutomaticoPrefs {
+    val raw = prefs[KEY_CANAL_AUTOMATICO] ?: return CanalAutomaticoPrefs()
+    return runCatching { json.decodeFromString<CanalAutomaticoPrefs>(raw) }
+      .getOrDefault(CanalAutomaticoPrefs())
+  }
+
   private fun decodeApps(raw: String?): List<MonitoredApp> {
     if (raw.isNullOrBlank()) return MonitoredApp.PADRAO
     return runCatching {
@@ -289,6 +308,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     private val KEY_EVENTOS_ULTIMO_ENVIO = longPreferencesKey("eventos_ultimo_envio_ms")
     private val KEY_EVENTOS_ULTIMO_ERRO = stringPreferencesKey("eventos_ultimo_erro")
     private val KEY_DISPOSITIVO_ID = stringPreferencesKey("dispositivo_id")
+    private val KEY_CANAL_AUTOMATICO = stringPreferencesKey("canal_automatico_json")
     private val KEY_AVISOS_LIGADO = booleanPreferencesKey("avisos_categorizar_ligado")
     private val KEY_AVISOS_OCULTAR_VALORES = booleanPreferencesKey("avisos_ocultar_valores")
   }

@@ -74,7 +74,7 @@ class EstadoRepository(
   }
 
   /**
-   * Para o canal automático (ainda não ligado). [novo] já deve ter passado por
+   * Para o canal automático (CanalAutomatico). [novo] já deve ter passado por
    * [EstadoContract.interpretar]. Versão igual ou mais antiga e queda brusca não lançam nem gravam;
    * falha na gravação lança e mantém o retrato anterior. Depois de
    * [ResultadoImportacaoEstado.Importado], cabe ao chamador atualizar os avisos da barra

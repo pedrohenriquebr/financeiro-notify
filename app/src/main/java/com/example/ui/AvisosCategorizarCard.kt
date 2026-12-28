@@ -102,11 +102,17 @@ internal fun LinhaComChave(
   ligado: Boolean,
   onMudar: (Boolean) -> Unit,
   tag: String,
+  habilitado: Boolean = true,
 ) {
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .toggleable(value = ligado, role = Role.Switch, onValueChange = onMudar)
+      .toggleable(
+        value = ligado,
+        enabled = habilitado,
+        role = Role.Switch,
+        onValueChange = onMudar,
+      )
       .testTag(tag),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -123,6 +129,6 @@ internal fun LinhaComChave(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
-    Switch(checked = ligado, onCheckedChange = null)
+    Switch(checked = ligado, onCheckedChange = null, enabled = habilitado)
   }
 }
