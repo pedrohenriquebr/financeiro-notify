@@ -106,6 +106,10 @@ class ScreenshotTest {
             onConfirmCleanup = {},
             onOpenBatterySettings = {},
             onRefreshCleanupCount = {},
+            onToggleAvisos = {},
+            onToggleOcultarValoresAvisos = {},
+            onPermitirAvisos = {},
+            onAbrirAjustesAvisos = {},
           )
         }
       }

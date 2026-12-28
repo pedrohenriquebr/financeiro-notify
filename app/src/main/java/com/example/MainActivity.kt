@@ -1,10 +1,13 @@
 package com.example
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
@@ -56,8 +59,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.avisos.DestinoAviso
 import com.example.listener.NotificationAccessHelper
 import com.example.ui.AppViewModel
 import com.example.ui.DetalheScreen
@@ -69,6 +74,7 @@ import com.example.ui.RevisarViewModel
 import com.example.ui.SettingsScreen
 import com.example.ui.UiEvent
 import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 
 /** [tag] completa os testTags nav_* (barra inferior) e rail_* (trilho lateral). */
@@ -83,6 +89,9 @@ class MainActivity : ComponentActivity() {
 
   private lateinit var appViewModel: AppViewModel
 
+  /** Tela pedida pelo toque em um aviso, até ser aberta. */
+  private val destinoAviso = MutableStateFlow<DestinoAviso?>(null)
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     window.setFlags(
@@ -90,6 +99,9 @@ class MainActivity : ComponentActivity() {
       WindowManager.LayoutParams.FLAG_SECURE,
     )
     enableEdgeToEdge()
+
+    // Ao recriar a tela (rotação), o intent é o mesmo e já foi atendido.
+    if (savedInstanceState == null) destinoAviso.value = DestinoAviso.de(intent)
 
     val app = application as FinanceiroApp
     appViewModel = AppViewModel.Factory(app.container).create(AppViewModel::class.java)
@@ -110,15 +122,25 @@ class MainActivity : ComponentActivity() {
             dao = app.container.dao,
             decisoesRepository = app.container.decisoesRepository,
             configRepository = app.container.configRepository,
+            aoDecidir = app.container.avisosCategorizar::atualizar,
           )
         )
+        val destino by destinoAviso.collectAsStateWithLifecycle()
         FinanceiroRootScreen(
           viewModel = vm,
           movimentosViewModel = movimentosVm,
           revisarViewModel = revisarVm,
+          destinoAviso = destino,
+          onDestinoAberto = { destinoAviso.value = null },
         )
       }
     }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    DestinoAviso.de(intent)?.let { destinoAviso.value = it }
   }
 
   override fun onResume() {
@@ -154,6 +176,8 @@ private fun FinanceiroRootScreen(
   viewModel: AppViewModel,
   movimentosViewModel: MovimentosViewModel,
   revisarViewModel: RevisarViewModel,
+  destinoAviso: DestinoAviso?,
+  onDestinoAberto: () -> Unit,
 ) {
   val context = LocalContext.current
   val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -205,6 +229,45 @@ private fun FinanceiroRootScreen(
   }
 
   LaunchedEffect(detalheId) { revisarViewModel.abrirDetalhe(detalheId) }
+
+  // Voltar do Detalhe aberto por um aviso leva a Revisar.
+  LaunchedEffect(destinoAviso) {
+    if (destinoAviso != null) {
+      currentTab = AppTab.REVISAR
+      detalheId = destinoAviso.registroId
+      onDestinoAberto()
+    }
+  }
+
+  LifecycleResumeEffect(viewModel) {
+    viewModel.atualizarPermissaoAvisos()
+    onPauseOrDispose {}
+  }
+
+  val permissaoAvisosLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission()
+  ) {
+    viewModel.atualizarPermissaoAvisos()
+  }
+  val abrirAjustesAvisos: () -> Unit = {
+    runCatching {
+      context.startActivity(NotificationAccessHelper.createAppNotificationSettingsIntent(context))
+    }.onFailure {
+      Toast.makeText(context, "Não foi possível abrir os ajustes de avisos.", Toast.LENGTH_SHORT).show()
+    }
+  }
+  // Se o usuário já negou de vez, o Android não mostra o pedido; resta o botão dos ajustes.
+  val permitirAvisos: () -> Unit = {
+    if (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+      PackageManager.PERMISSION_GRANTED
+    ) {
+      permissaoAvisosLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    } else {
+      abrirAjustesAvisos()
+    }
+  }
 
   // Uma decisão nova substitui o aviso da anterior; as antigas se desfazem pelo Detalhe.
   LaunchedEffect(Unit) {
@@ -387,6 +450,13 @@ private fun FinanceiroRootScreen(
               }
             },
             onRefreshCleanupCount = viewModel::refreshOldSentCount,
+            onToggleAvisos = { ligado ->
+              viewModel.setAvisosLigado(ligado)
+              if (ligado && !state.avisosPermitidos) permitirAvisos()
+            },
+            onToggleOcultarValoresAvisos = viewModel::setAvisosOcultarValores,
+            onPermitirAvisos = permitirAvisos,
+            onAbrirAjustesAvisos = abrirAjustesAvisos,
           )
         }
       }

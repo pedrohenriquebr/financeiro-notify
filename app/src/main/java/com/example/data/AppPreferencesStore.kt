@@ -34,6 +34,14 @@ data class AppPrefsSnapshot(
   val driveReconnectRequired: Boolean,
   val lastSyncSuccessAtMs: Long?,
   val lastSyncError: String?,
+  val avisos: AvisosPrefs,
+)
+
+/** Preferências do aviso de categorizar. */
+data class AvisosPrefs(
+  val ligado: Boolean = true,
+  /** Nem com o celular desbloqueado o aviso mostra valor ou nome. */
+  val ocultarValores: Boolean = false,
 )
 
 /**
@@ -65,7 +73,18 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
       driveReconnectRequired = prefs[KEY_DRIVE_RECONNECT_REQUIRED] ?: false,
       lastSyncSuccessAtMs = prefs[KEY_LAST_SYNC_SUCCESS_AT],
       lastSyncError = prefs[KEY_LAST_SYNC_ERROR],
+      avisos = lerAvisos(prefs),
     )
+  }
+
+  suspend fun getAvisosPrefs(): AvisosPrefs = lerAvisos(dataStore.data.first())
+
+  suspend fun setAvisosLigado(ligado: Boolean) {
+    dataStore.edit { prefs -> prefs[KEY_AVISOS_LIGADO] = ligado }
+  }
+
+  suspend fun setAvisosOcultarValores(ocultar: Boolean) {
+    dataStore.edit { prefs -> prefs[KEY_AVISOS_OCULTAR_VALORES] = ocultar }
   }
 
   val monitoredAppsFlow: Flow<List<MonitoredApp>> =
@@ -193,6 +212,14 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     return checkNotNull(prefs[KEY_DISPOSITIVO_ID])
   }
 
+  private fun lerAvisos(prefs: Preferences): AvisosPrefs {
+    val padrao = AvisosPrefs()
+    return AvisosPrefs(
+      ligado = prefs[KEY_AVISOS_LIGADO] ?: padrao.ligado,
+      ocultarValores = prefs[KEY_AVISOS_OCULTAR_VALORES] ?: padrao.ocultarValores,
+    )
+  }
+
   private fun decodeApps(raw: String?): List<MonitoredApp> {
     if (raw.isNullOrBlank()) return MonitoredApp.PADRAO
     return runCatching {
@@ -217,5 +244,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     private val KEY_LAST_SYNC_SUCCESS_AT = longPreferencesKey("last_sync_success_at_ms")
     private val KEY_LAST_SYNC_ERROR = stringPreferencesKey("last_sync_error")
     private val KEY_DISPOSITIVO_ID = stringPreferencesKey("dispositivo_id")
+    private val KEY_AVISOS_LIGADO = booleanPreferencesKey("avisos_categorizar_ligado")
+    private val KEY_AVISOS_OCULTAR_VALORES = booleanPreferencesKey("avisos_ocultar_valores")
   }
 }

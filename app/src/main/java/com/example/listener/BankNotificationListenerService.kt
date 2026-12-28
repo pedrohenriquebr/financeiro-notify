@@ -31,7 +31,7 @@ class BankNotificationListenerService : NotificationListenerService() {
     // Mantém em memória apenas os pacotes ativos para retorno imediato no callback.
     serviceScope.launch {
       container.preferencesStore.monitoredAppsFlow.collectLatest { apps ->
-        activePackagesRef.set(apps.filter { it.ativo }.map { it.pacote }.toSet())
+        activePackagesRef.set(PacotesMonitorados.ativos(apps, pacoteProprio = packageName))
       }
     }
 
@@ -58,11 +58,8 @@ class BankNotificationListenerService : NotificationListenerService() {
     serviceScope.launch {
       container.preferencesStore.setListenerConnected(nowMs)
       // Garante cache atualizado antes da varredura inicial.
-      val activeSet = container.preferencesStore.getMonitoredApps()
-        .filter { it.ativo }
-        .map { it.pacote }
-        .toSet()
-      activePackagesRef.set(activeSet)
+      val apps = container.preferencesStore.getMonitoredApps()
+      activePackagesRef.set(PacotesMonitorados.ativos(apps, pacoteProprio = packageName))
 
       val actives = runCatching { activeNotifications }.getOrNull() ?: return@launch
       for (sbn in actives) {

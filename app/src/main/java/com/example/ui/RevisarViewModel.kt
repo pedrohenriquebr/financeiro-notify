@@ -76,6 +76,8 @@ class RevisarViewModel(
   private val dao: FinanceiroDao,
   private val decisoesRepository: DecisoesRepository,
   private val configRepository: ConfigRepository,
+  /** Após cada gravação de decisão; acerta o aviso que estiver na barra. */
+  private val aoDecidir: suspend () -> Unit = {},
 ) : ViewModel() {
 
   private data class Dados(
@@ -206,6 +208,13 @@ class RevisarViewModel(
       AvisoDecisao("Não foi possível salvar. Tente de novo.")
     }
     _avisos.send(aviso)
+    try {
+      aoDecidir()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      // A decisão já está gravada; o aviso antigo não consegue substituí-la.
+    }
   }
 
   private fun montarEscolha(dados: Dados, registro: NotificationRecordEntity?) = EscolhaUiState(
@@ -240,11 +249,12 @@ class RevisarViewModel(
     private val dao: FinanceiroDao,
     private val decisoesRepository: DecisoesRepository,
     private val configRepository: ConfigRepository,
+    private val aoDecidir: suspend () -> Unit = {},
   ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
       if (modelClass.isAssignableFrom(RevisarViewModel::class.java)) {
-        return RevisarViewModel(dao, decisoesRepository, configRepository) as T
+        return RevisarViewModel(dao, decisoesRepository, configRepository, aoDecidir) as T
       }
       throw IllegalArgumentException("ViewModel desconhecido: ${modelClass.name}")
     }

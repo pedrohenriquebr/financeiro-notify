@@ -28,21 +28,44 @@ class DecisoesRepository(
     categoriaNome: String? = null,
     configVersao: Long? = null,
     nota: String? = null,
-  ): EventoDecisaoEntity = registrar(
-    registro = registro,
-    tipo = TipoEventoDecisao.CLASSIFICACAO_DEFINIDA,
-    natureza = natureza,
-    categoriaId = categoriaId,
-    categoriaNome = categoriaNome,
-    configVersao = configVersao,
-    nota = nota,
+  ): EventoDecisaoEntity = dao.inserirComProximaSequencia(
+    rascunho(
+      registro = registro,
+      tipo = TipoEventoDecisao.CLASSIFICACAO_DEFINIDA,
+      natureza = natureza,
+      categoriaId = categoriaId,
+      categoriaNome = categoriaNome,
+      configVersao = configVersao,
+      nota = nota,
+    )
+  )
+
+  /**
+   * Para confirmações fora da tela (aviso), que podem chegar atrasadas: não substitui uma decisão
+   * vigente. Devolve null se o grupo já tinha decisão.
+   */
+  suspend fun registrarClassificacaoSeSemDecisao(
+    registro: NotificationRecordEntity,
+    natureza: NaturezaMovimento,
+    categoriaId: String?,
+    categoriaNome: String?,
+    configVersao: Long?,
+  ): EventoDecisaoEntity? = dao.inserirSeGrupoSemDecisao(
+    rascunho(
+      registro = registro,
+      tipo = TipoEventoDecisao.CLASSIFICACAO_DEFINIDA,
+      natureza = natureza,
+      categoriaId = categoriaId,
+      categoriaNome = categoriaNome,
+      configVersao = configVersao,
+    )
   )
 
   suspend fun registrarIgnorado(registro: NotificationRecordEntity): EventoDecisaoEntity =
-    registrar(registro, TipoEventoDecisao.IGNORADO)
+    dao.inserirComProximaSequencia(rascunho(registro, TipoEventoDecisao.IGNORADO))
 
   suspend fun registrarDesfeito(registro: NotificationRecordEntity): EventoDecisaoEntity =
-    registrar(registro, TipoEventoDecisao.DESFEITO)
+    dao.inserirComProximaSequencia(rascunho(registro, TipoEventoDecisao.DESFEITO))
 
   /**
    * Mapa grupoId -> decisão vigente. É um mapa para que a tela Revisar (etapa 3) consulte cada
@@ -53,7 +76,7 @@ class DecisoesRepository(
       .map { DecisoesVigentes.derivar(it) }
       .flowOn(Dispatchers.Default)
 
-  private suspend fun registrar(
+  private suspend fun rascunho(
     registro: NotificationRecordEntity,
     tipo: TipoEventoDecisao,
     natureza: NaturezaMovimento? = null,
@@ -61,21 +84,19 @@ class DecisoesRepository(
     categoriaNome: String? = null,
     configVersao: Long? = null,
     nota: String? = null,
-  ): EventoDecisaoEntity = dao.inserirComProximaSequencia(
-    EventoDecisaoEntity(
-      eventoId = UUID.randomUUID().toString(),
-      dispositivoId = prefs.obterOuCriarDispositivoId(),
-      sequencia = 0L, // definida pelo DAO dentro da transação
-      criadoEmMs = nowProvider(),
-      tipo = tipo.codigo,
-      registroId = registro.id,
-      chaveNotificacao = registro.chaveNotificacao,
-      grupoId = GrupoAvisos.grupoId(registro),
-      natureza = natureza?.codigo,
-      categoriaId = categoriaId,
-      categoriaNome = categoriaNome,
-      configVersao = configVersao,
-      nota = nota,
-    )
+  ): EventoDecisaoEntity = EventoDecisaoEntity(
+    eventoId = UUID.randomUUID().toString(),
+    dispositivoId = prefs.obterOuCriarDispositivoId(),
+    sequencia = 0L, // definida pelo DAO dentro da transação
+    criadoEmMs = nowProvider(),
+    tipo = tipo.codigo,
+    registroId = registro.id,
+    chaveNotificacao = registro.chaveNotificacao,
+    grupoId = GrupoAvisos.grupoId(registro),
+    natureza = natureza?.codigo,
+    categoriaId = categoriaId,
+    categoriaNome = categoriaNome,
+    configVersao = configVersao,
+    nota = nota,
   )
 }

@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import com.example.avisos.AvisosCategorizar
 import com.example.data.AppDatabase
 import com.example.data.AppPreferencesStore
 import com.example.data.CaptureRepository
@@ -26,12 +27,6 @@ class AppContainer(context: Context) {
   val driveAuthManager: DriveAuthManager = DriveAuthManager(appContext)
   val driveApiClient: DriveApiClient = DriveApiClient()
 
-  val captureRepository: CaptureRepository = CaptureRepository(
-    dao = dao,
-    prefs = preferencesStore,
-    onRecordSaved = { syncScheduler.enqueueAfterCapture() },
-  )
-
   val decisoesRepository: DecisoesRepository = DecisoesRepository(
     dao = database.decisoesDao(),
     prefs = preferencesStore,
@@ -46,6 +41,21 @@ class AppContainer(context: Context) {
   val configImportador: ConfigImportador = ConfigImportador(
     contentResolver = appContext.contentResolver,
     repository = configRepository,
+  )
+
+  val avisosCategorizar: AvisosCategorizar = AvisosCategorizar(
+    context = appContext,
+    dao = dao,
+    decisoesRepository = decisoesRepository,
+    configRepository = configRepository,
+    prefs = preferencesStore,
+  )
+
+  val captureRepository: CaptureRepository = CaptureRepository(
+    dao = dao,
+    prefs = preferencesStore,
+    onRecordSaved = { syncScheduler.enqueueAfterCapture() },
+    avisarCaptura = avisosCategorizar::aoCapturar,
   )
 
   val syncEngine: SyncEngine = SyncEngine(
