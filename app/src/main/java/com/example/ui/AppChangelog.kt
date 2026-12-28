@@ -15,6 +15,17 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.3.0",
+      data = "2026-12-28",
+      itens = listOf(
+        "Quatro abas: Início, Movimentos, Revisar e Limites (Ajustes na engrenagem)",
+        "Telas Revisar e Detalhe: categorizar capturas com natureza do movimento, sem dupla contagem nos totais",
+        "Espelho manual do desktop: importar categorias, orçamento e metas planejados pelo seletor de arquivos",
+        "Aviso acionável para categorizar a cada saída, um ativo por vez, com valores só com o celular desbloqueado",
+        "Envio das decisões de categorização ao Google Drive como eventos",
+      ),
+    ),
+    Release(
       versao = "1.2.0",
       data = "2026-12-28",
       itens = listOf(

@@ -8,6 +8,16 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.3.0] - 2026-12-28
+
+### Adicionado
+
+- Quatro abas: Início, Movimentos, Revisar e Limites (Ajustes na engrenagem)
+- Telas Revisar e Detalhe: categorizar capturas com natureza do movimento, sem dupla contagem nos totais
+- Espelho manual do desktop: importar categorias, orçamento e metas planejados pelo seletor de arquivos
+- Aviso acionável para categorizar a cada saída, um ativo por vez, com valores só com o celular desbloqueado
+- Envio das decisões de categorização ao Google Drive como eventos
+
 ## [1.2.0] - 2026-12-28
 
 ### Adicionado
