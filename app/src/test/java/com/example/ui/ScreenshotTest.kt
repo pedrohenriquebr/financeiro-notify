@@ -4,11 +4,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.example.data.ConfigCategoriaEntity
+import com.example.data.ConfigMetaEntity
+import com.example.data.ConfigOrcamentoEntity
 import com.example.data.EstadoContaEntity
 import com.example.data.EstadoTransacaoEntity
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
+import com.example.domain.CalculoLimites
 import com.example.domain.EscolhaCategoria
+import com.example.domain.LancamentoGasto
+import com.example.domain.ModeloLimite
 import com.example.domain.Pendencias
 import com.example.domain.PeriodoMes
 import com.example.domain.ResumoMovimentos
@@ -23,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneOffset
 
@@ -302,6 +308,93 @@ class ScreenshotTest {
       }
     }
     composeRule.onRoot().captureRoboImage("../docs/screenshots/$arquivo")
+  }
+
+  @Test
+  fun limitesComDados() {
+    capturarLimites(limitesFicticios(), showSensitive = true, arquivo = "limites.png")
+  }
+
+  @Test
+  fun limitesValoresOcultos() {
+    capturarLimites(limitesFicticios(), showSensitive = false, arquivo = "limites-ocultos.png")
+  }
+
+  @Test
+  fun limitesVazio() {
+    capturarLimites(
+      LimitesUiState(carregando = false),
+      showSensitive = false,
+      arquivo = "limites-vazio.png",
+    )
+  }
+
+  @Test
+  fun limiteFormulario() {
+    composeRule.setContent {
+      MyApplicationTheme {
+        Surface {
+          LimiteFormScreen(
+            edicao = EdicaoLimite(ModeloLimite.DIA_A_DIA.formulario.copy(valor = "1.800,00")),
+            configImportada = false,
+            categorias = emptyList(),
+            showSensitive = true,
+            onToggleSensitive = {},
+            onAlterar = {},
+            onSalvar = {},
+            onExcluir = {},
+            onCancelar = {},
+          )
+        }
+      }
+    }
+    composeRule.onRoot().captureRoboImage("../docs/screenshots/limite-formulario.png")
+  }
+
+  private fun capturarLimites(state: LimitesUiState, showSensitive: Boolean, arquivo: String) {
+    composeRule.setContent {
+      MyApplicationTheme {
+        Surface {
+          LimitesScreen(
+            state = state,
+            showSensitive = showSensitive,
+            onToggleSensitive = {},
+            onCriar = {},
+            onEditar = {},
+            onConfigurarMeta = {},
+            onCriarDoOrcamento = {},
+          )
+        }
+      }
+    }
+    composeRule.onRoot().captureRoboImage("../docs/screenshots/$arquivo")
+  }
+
+  private fun limitesFicticios(): LimitesUiState {
+    val hoje = LocalDate.of(2026, 12, 23)
+    val categorias = listOf(
+      ConfigCategoriaEntity("alim", "Alimentação", null, "despesa", "variavel", false),
+    )
+    return LimitesUiState(
+      carregando = false,
+      configImportada = true,
+      categorias = categorias,
+      painel = CalculoLimites.painel(
+        limites = listOf(
+          ModeloLimite.DIA_A_DIA.formulario.copy(valor = "1800"),
+          ModeloLimite.SEMANAL.formulario.copy(valor = "400"),
+        ).mapIndexed { indice, formulario -> formulario.paraLimite("limite-$indice", 0L)!! },
+        lancamentos = listOf(
+          LancamentoGasto(hoje.minusDays(10), 110_000L, "alim", confirmado = true),
+          LancamentoGasto(hoje, 4_500L, "alim", confirmado = true),
+          LancamentoGasto(hoje, 1_250L, null, confirmado = false),
+        ),
+        categorias = categorias,
+        orcamento = listOf(ConfigOrcamentoEntity("alim", "Mercado", 2026, 12, 90_000L)),
+        metas = listOf(ConfigMetaEntity("m-1", "Viagem fictícia", 500_000L, "2027-12-31")),
+        hoje = hoje,
+      ),
+    )
   }
 
   private fun movimentosFicticios(): List<NotificationRecordEntity> {

@@ -19,8 +19,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     EstadoContaEntity::class,
     EstadoTransacaoEntity::class,
     EstadoMetaEntity::class,
+    LimiteEntity::class,
+    LimiteCategoriaEntity::class,
   ],
-  version = 4,
+  version = 5,
   exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -28,6 +30,7 @@ abstract class AppDatabase : RoomDatabase() {
   abstract fun decisoesDao(): DecisoesDao
   abstract fun configDao(): ConfigDao
   abstract fun estadoDao(): EstadoDao
+  abstract fun limitesDao(): LimitesDao
 
   companion object {
     const val DB_NAME = "financeiro_notificacoes.db"
@@ -186,13 +189,54 @@ abstract class AppDatabase : RoomDatabase() {
       }
     }
 
+    /**
+     * v4 -> v5: só adiciona as tabelas dos limites criados no celular, vazias.
+     * O SQL precisa corresponder às entidades de LimiteEntities.kt.
+     */
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `limites` (
+            `id` TEXT NOT NULL,
+            `nome` TEXT NOT NULL,
+            `periodo` TEXT NOT NULL,
+            `valorCentavos` INTEGER NOT NULL,
+            `alertas` INTEGER NOT NULL,
+            `limiares` TEXT NOT NULL,
+            `modoMeta` TEXT NOT NULL,
+            `metaFixaCentavos` INTEGER,
+            `tetoMetaCentesimos` INTEGER,
+            `ativo` INTEGER NOT NULL,
+            `metaDesktopId` TEXT,
+            `prazoMeta` TEXT,
+            `criadoEmMs` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `limite_categorias` (
+            `limiteId` TEXT NOT NULL,
+            `categoriaId` TEXT NOT NULL,
+            `categoriaNome` TEXT NOT NULL,
+            PRIMARY KEY(`limiteId`, `categoriaId`),
+            FOREIGN KEY(`limiteId`) REFERENCES `limites`(`id`)
+              ON UPDATE NO ACTION ON DELETE CASCADE
+          )
+          """.trimIndent()
+        )
+      }
+    }
+
     fun criar(context: Context): AppDatabase {
       return Room.databaseBuilder(
         context.applicationContext,
         AppDatabase::class.java,
         DB_NAME,
       )
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .build()
     }
   }

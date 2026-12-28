@@ -1,8 +1,11 @@
 package com.example.ui
 
 import com.example.data.EventoDecisaoEntity
+import com.example.domain.ModoMetaDiaria
 import com.example.domain.MotivoForaDaSoma
 import com.example.domain.NaturezaMovimento
+import com.example.domain.PeriodoLimite
+import com.example.domain.ProgressoLimite
 import com.example.domain.TipoEventoDecisao
 import java.time.Instant
 import java.time.LocalDate
@@ -87,6 +90,24 @@ object UiFormatters {
   /** Ex.: "Dezembro de 2026". */
   fun formatarMes(mes: YearMonth): String =
     mes.format(mesFormatter).replaceFirstChar { it.uppercase(Locale.ROOT) }
+
+  fun rotuloPeriodoLimite(periodo: PeriodoLimite): String = when (periodo) {
+    PeriodoLimite.DIARIO -> "Diário"
+    PeriodoLimite.SEMANAL -> "Semanal"
+    PeriodoLimite.MENSAL -> "Mensal"
+  }
+
+  fun rotuloModoMeta(modo: ModoMetaDiaria): String = when (modo) {
+    ModoMetaDiaria.NENHUMA -> "Nenhuma"
+    ModoMetaDiaria.RECALCULADA -> "Recalculada"
+    ModoMetaDiaria.FIXA -> "Fixa"
+  }
+
+  fun rotuloDiasRestantes(progresso: ProgressoLimite): String = when {
+    progresso.limite.periodo == PeriodoLimite.DIARIO -> "Hoje"
+    progresso.diasRestantes == 1 -> "Último dia"
+    else -> "${progresso.diasRestantes} dias restantes, contando hoje"
+  }
 
   fun rotuloMotivoForaDaSoma(motivo: MotivoForaDaSoma): String {
     return when (motivo) {

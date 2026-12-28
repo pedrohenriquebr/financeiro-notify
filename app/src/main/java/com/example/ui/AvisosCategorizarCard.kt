@@ -96,7 +96,7 @@ fun AvisosCategorizarCard(
 }
 
 @Composable
-private fun LinhaComChave(
+internal fun LinhaComChave(
   titulo: String,
   descricao: String,
   ligado: Boolean,

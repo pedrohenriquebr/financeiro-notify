@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Badge
@@ -66,6 +67,9 @@ import com.example.avisos.DestinoAviso
 import com.example.listener.NotificationAccessHelper
 import com.example.ui.AppViewModel
 import com.example.ui.DetalheScreen
+import com.example.ui.LimiteFormScreen
+import com.example.ui.LimitesScreen
+import com.example.ui.LimitesViewModel
 import com.example.ui.MainScreen
 import com.example.ui.MovimentosScreen
 import com.example.ui.MovimentosViewModel
@@ -77,12 +81,15 @@ import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 
-/** [tag] completa os testTags nav_* (barra inferior) e rail_* (trilho lateral). */
+/**
+ * Abas da navegação; Ajustes fica na engrenagem do topo.
+ * [tag] completa os testTags nav_* (barra inferior) e rail_* (trilho lateral).
+ */
 private enum class AppTab(val label: String, val icone: ImageVector, val tag: String) {
   HOME("Principal", Icons.Rounded.Home, "home"),
   MOVIMENTOS("Movimentos", Icons.Rounded.SwapVert, "movimentos"),
   REVISAR("Revisar", Icons.Rounded.TaskAlt, "revisar"),
-  SETTINGS("Ajustes", Icons.Rounded.Settings, "settings"),
+  LIMITES("Limites", Icons.Rounded.Speed, "limites"),
 }
 
 class MainActivity : ComponentActivity() {
@@ -128,11 +135,21 @@ class MainActivity : ComponentActivity() {
             aoDecidir = app.container.avisosCategorizar::atualizar,
           )
         )
+        val limitesVm: LimitesViewModel = viewModel(
+          factory = LimitesViewModel.Factory(
+            dao = app.container.dao,
+            decisoesRepository = app.container.decisoesRepository,
+            configRepository = app.container.configRepository,
+            estadoRepository = app.container.estadoRepository,
+            limitesRepository = app.container.limitesRepository,
+          )
+        )
         val destino by destinoAviso.collectAsStateWithLifecycle()
         FinanceiroRootScreen(
           viewModel = vm,
           movimentosViewModel = movimentosVm,
           revisarViewModel = revisarVm,
+          limitesViewModel = limitesVm,
           destinoAviso = destino,
           onDestinoAberto = { destinoAviso.value = null },
         )
@@ -179,6 +196,7 @@ private fun FinanceiroRootScreen(
   viewModel: AppViewModel,
   movimentosViewModel: MovimentosViewModel,
   revisarViewModel: RevisarViewModel,
+  limitesViewModel: LimitesViewModel,
   destinoAviso: DestinoAviso?,
   onDestinoAberto: () -> Unit,
 ) {
@@ -187,10 +205,13 @@ private fun FinanceiroRootScreen(
   val revisarState by revisarViewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   var currentTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
-  // Detalhe é uma tela secundária: abre por cima da aba e fecha com Voltar ou ao trocar de aba.
+  // Detalhe e Ajustes são telas secundárias: abrem por cima da aba e fecham com Voltar ou ao
+  // trocar de aba.
   var detalheId by rememberSaveable { mutableStateOf<String?>(null) }
+  var ajustesAberto by rememberSaveable { mutableStateOf(false) }
   val abrirAba: (AppTab) -> Unit = { aba ->
     detalheId = null
+    ajustesAberto = false
     currentTab = aba
   }
 
@@ -232,8 +253,8 @@ private fun FinanceiroRootScreen(
     }
   }
 
-  // Atualiza status de permissão sempre que o usuário alterna abas.
-  LaunchedEffect(currentTab) {
+  // Atualiza status de permissão sempre que o usuário alterna abas ou abre Ajustes.
+  LaunchedEffect(currentTab, ajustesAberto) {
     viewModel.updatePermissionState(
       NotificationAccessHelper.isNotificationAccessGranted(context)
     )
@@ -244,7 +265,7 @@ private fun FinanceiroRootScreen(
   // Voltar do Detalhe aberto por um aviso leva a Revisar.
   LaunchedEffect(destinoAviso) {
     if (destinoAviso != null) {
-      currentTab = AppTab.REVISAR
+      abrirAba(AppTab.REVISAR)
       detalheId = destinoAviso.registroId
       onDestinoAberto()
     }
@@ -295,8 +316,18 @@ private fun FinanceiroRootScreen(
     }
   }
 
+  LaunchedEffect(Unit) {
+    limitesViewModel.mensagens.collect { snackbarHostState.showSnackbar(it) }
+  }
+
+  // Trocar de aba ou abrir Ajustes não perde o limite em edição; só Voltar, Cancelar ou salvar.
+  val edicaoLimite = limitesViewModel.edicao
   if (detalheId != null) {
     BackHandler { detalheId = null }
+  } else if (ajustesAberto) {
+    BackHandler { ajustesAberto = false }
+  } else if (currentTab == AppTab.LIMITES && edicaoLimite != null) {
+    BackHandler { limitesViewModel.fechar() }
   } else if (currentTab != AppTab.HOME) {
     BackHandler { currentTab = AppTab.HOME }
   }
@@ -311,6 +342,7 @@ private fun FinanceiroRootScreen(
             Text(
               text = when {
                 detalheId != null -> "Detalhe"
+                ajustesAberto -> "Ajustes"
                 currentTab == AppTab.HOME -> stringResource(R.string.app_name)
                 else -> currentTab.label
               }
@@ -323,6 +355,23 @@ private fun FinanceiroRootScreen(
                 modifier = Modifier.testTag("fechar_detalhe_button"),
               ) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
+              }
+            } else if (ajustesAberto) {
+              IconButton(
+                onClick = { ajustesAberto = false },
+                modifier = Modifier.testTag("fechar_ajustes_button"),
+              ) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
+              }
+            }
+          },
+          actions = {
+            if (detalheId == null && !ajustesAberto) {
+              IconButton(
+                onClick = { ajustesAberto = true },
+                modifier = Modifier.testTag("abrir_ajustes_button"),
+              ) {
+                Icon(Icons.Rounded.Settings, contentDescription = "Ajustes")
               }
             }
           },
@@ -374,7 +423,7 @@ private fun FinanceiroRootScreen(
             onIgnorar = revisarViewModel::ignorar,
             onDesfazer = revisarViewModel::desfazer,
           )
-        } else when (currentTab) {
+        } else when (currentTab.takeUnless { ajustesAberto }) {
           AppTab.HOME -> MainScreen(
             state = state,
             onOpenNotificationSettings = {
@@ -426,7 +475,35 @@ private fun FinanceiroRootScreen(
             onAbrirDetalhe = { detalheId = it },
           )
 
-          AppTab.SETTINGS -> SettingsScreen(
+          AppTab.LIMITES -> {
+            val limitesState by limitesViewModel.uiState.collectAsStateWithLifecycle()
+            if (edicaoLimite != null) {
+              LimiteFormScreen(
+                edicao = edicaoLimite,
+                configImportada = limitesState.configImportada,
+                categorias = limitesState.categorias,
+                showSensitive = state.showSensitiveValues,
+                onToggleSensitive = viewModel::toggleSensitiveVisibility,
+                onAlterar = limitesViewModel::alterar,
+                onSalvar = limitesViewModel::salvar,
+                onExcluir = limitesViewModel::excluir,
+                onCancelar = limitesViewModel::fechar,
+              )
+            } else {
+              LimitesScreen(
+                state = limitesState,
+                showSensitive = state.showSensitiveValues,
+                onToggleSensitive = viewModel::toggleSensitiveVisibility,
+                onCriar = limitesViewModel::criar,
+                onEditar = limitesViewModel::editar,
+                onConfigurarMeta = limitesViewModel::configurarMeta,
+                onCriarDoOrcamento = limitesViewModel::criarDoOrcamento,
+              )
+            }
+          }
+
+          // Ajustes aberto por cima da aba.
+          null -> SettingsScreen(
             state = state,
             configState = configState,
             onImportConfig = {
