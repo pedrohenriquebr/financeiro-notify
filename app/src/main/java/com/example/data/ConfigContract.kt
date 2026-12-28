@@ -1,6 +1,8 @@
 package com.example.data
 
+import com.example.domain.DiaSemana
 import com.example.domain.EntradaLimiares
+import com.example.domain.LembreteAlmoco
 import com.example.domain.ModoMetaDiaria
 import com.example.domain.NaturezaMovimento
 import com.example.domain.PadraoRegra
@@ -12,8 +14,8 @@ import kotlinx.serialization.json.Json
 
 /**
  * Configuração exportada pelo desktop (schemaVersion 1); o desktop testa a mesma fixture.
- * Só traz categorias, valores planejados, limites e regras. Campos desconhecidos são ignorados e não
- * são gravados.
+ * Só traz categorias, valores planejados, limites, regras e o lembrete de almoço. Campos
+ * desconhecidos são ignorados e não são gravados.
  */
 @Serializable
 data class ConfigMobileV1(
@@ -27,6 +29,8 @@ data class ConfigMobileV1(
   val limites: List<LimiteConfigV1> = emptyList(),
   /** null = arquivo anterior a este campo: mantém as regras do celular. Lista vazia apaga todas. */
   val regras: List<RegraConfigV1>? = null,
+  /** null = arquivo sem o campo: mantém o lembrete do celular. */
+  val lembreteAlmoco: LembreteAlmocoConfigV1? = null,
 )
 
 @Serializable
@@ -102,6 +106,20 @@ data class RegraConfigV1(
   val contaId: String?,
 )
 
+/** Lembrete de almoço; ver em [paraLinha] o que acontece se ele foi editado no celular. */
+@Serializable
+data class LembreteAlmocoConfigV1(
+  val ligado: Boolean,
+  /** "HH:mm", de 00:00 a 23:59. */
+  val horario: String,
+  /** Códigos de [DiaSemana]: "seg", "ter", "qua", "qui", "sex", "sab", "dom". */
+  val dias: List<String>,
+  /** Categoria do próprio arquivo cujo gasto conta como almoço, com as que estão abaixo dela. */
+  val categoriaId: String,
+  /** Limite do próprio arquivo; null = o celular usa o semanal que tem a categoria. */
+  val limiteId: String? = null,
+)
+
 /** Arquivo recusado. A mensagem é exibida ao usuário; nada foi alterado. */
 class ConfigRecusadaException(mensagem: String) : Exception(mensagem)
 
@@ -163,6 +181,7 @@ object ConfigContract {
     validarMetas(config.metas)
     validarLimites(config)
     validarRegras(config)
+    validarLembreteAlmoco(config)
   }
 
   private fun validarCategorias(categorias: List<CategoriaConfigV1>) {
@@ -299,6 +318,28 @@ object ConfigContract {
       exigir(it.contaId == null || REGEX_CONTA.matches(it.contaId)) {
         "A regra \"${it.id}\" tem conta inválida."
       }
+    }
+  }
+
+  private fun validarLembreteAlmoco(config: ConfigMobileV1) {
+    val lembrete = config.lembreteAlmoco ?: return
+    exigir(LembreteAlmoco.lerHorario(lembrete.horario) != null) {
+      "O lembrete de almoço tem horário inválido."
+    }
+    exigir(lembrete.dias.all { DiaSemana.deCodigo(it) != null }) {
+      "O lembrete de almoço tem dia da semana inválido."
+    }
+    exigir(lembrete.dias.toSet().size == lembrete.dias.size) {
+      "O lembrete de almoço tem dia da semana repetido."
+    }
+    exigir(!lembrete.ligado || lembrete.dias.isNotEmpty()) {
+      "O lembrete de almoço está ligado sem nenhum dia da semana."
+    }
+    exigir(config.categorias.any { it.id == lembrete.categoriaId }) {
+      "O lembrete de almoço usa uma categoria que não existe no arquivo."
+    }
+    exigir(lembrete.limiteId == null || config.limites.any { it.id == lembrete.limiteId }) {
+      "O lembrete de almoço usa um limite que não existe no arquivo."
     }
   }
 

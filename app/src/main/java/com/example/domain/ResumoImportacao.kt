@@ -2,6 +2,8 @@ package com.example.domain
 
 import com.example.data.ConfigLocal
 import com.example.data.ConfigMobileV1
+import com.example.data.paraDominio
+import com.example.data.paraLinha
 import com.example.data.paraLinhas
 
 data class CategoriaRenomeada(val de: String, val para: String)
@@ -32,7 +34,21 @@ data class ResumoImportacao(
   val limitesAtualizados: Int,
   /** null = o arquivo não traz o campo e as regras do celular ficam como estão. */
   val regrasNoArquivo: Int?,
+  /** Lembrete do arquivo; null = o arquivo não traz o campo e o do celular fica como está. */
+  val lembreteNoArquivo: LembreteAlmoco?,
+  /** Editado em Ajustes e diferente do arquivo: continua valendo. null = vale o do arquivo. */
+  val lembreteMantido: LembreteAlmoco?,
 ) {
+  /** Ex.: "Lembrete de almoço: seg/ter/qua/sex 12:00". null se o arquivo não traz o campo. */
+  val textoLembrete: String?
+    get() = when {
+      lembreteNoArquivo == null -> null
+      lembreteMantido == null -> "Lembrete de almoço: ${lembreteNoArquivo.resumo}"
+      else ->
+        "Lembrete de almoço: mantido o alterado no celular (${lembreteMantido.resumo}). " +
+          "O do arquivo (${lembreteNoArquivo.resumo}) não será aplicado."
+    }
+
   /** Ex.: "3 regras importadas". null se o arquivo não traz o campo; zero apaga as atuais. */
   val textoRegras: String?
     get() = regrasNoArquivo?.let { if (it == 1) "1 regra importada" else "$it regras importadas" }
@@ -97,6 +113,11 @@ data class ResumoImportacao(
           antes.limite != depois.limite || antes.categorias.toSet() != depois.categorias.toSet()
         },
         regrasNoArquivo = nova.regras?.size,
+        lembreteNoArquivo = nova.lembreteAlmoco?.paraDominio(),
+        lembreteMantido = nova.lembreteAlmoco
+          ?.paraLinha(atual.lembreteAlmoco)
+          ?.takeIf { it.editadoNoCelular }
+          ?.paraDominio(),
       )
     }
   }

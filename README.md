@@ -79,6 +79,13 @@ O Android 15+ pode ocultar de `NotificationListenerService` conteúdos classific
 - Os alertas de limite ainda não são enviados: por enquanto, só a preferência é guardada.
 - **Ajustes** fica na engrenagem do topo.
 
+### Lembrete de almoço
+- Por padrão, às 12:00 de segunda, terça, quarta e sexta. Em **Ajustes → Lembrete de almoço** dá para desligar e mudar o horário e os dias. O Android pode atrasar o aviso alguns minutos; com mais de 3 horas de atraso, ele não aparece naquele dia.
+- Se já houver gasto confirmado hoje na categoria de referência (Alimentação, com as que estão abaixo dela), mostra quanto foi; senão, pergunta "Já almoçou?". O que está a revisar não conta. Nos dois casos, mostra o progresso do limite de referência, se houver.
+- Também pode vir do desktop, no campo opcional `lembreteAlmoco` da configuração: `{"ligado": true, "horario": "12:00", "dias": ["seg", "ter", "qua", "sex"], "categoriaId": "<id>", "limiteId": "<id>" ou null}`. Os dias são `seg`, `ter`, `qua`, `qui`, `sex`, `sab` e `dom`. Sem `limiteId`, vale o limite semanal que usa a categoria. Um arquivo sem o campo mantém o lembrete atual.
+- Diferentemente dos limites, uma alteração feita em **Ajustes** não é sobrescrita: a importação mantém ligado, horário e dias do celular e avisa no resumo. Para voltar a seguir o desktop, toque em **Usar o do desktop na próxima importação**. Categoria e limite de referência seguem sempre o arquivo.
+- Na tela bloqueada e com **Ocultar valores nos avisos**, não mostra valor nem nome.
+
 ### Regras de categorização
 - As regras vêm prontas na configuração do desktop e só sugerem: nada é confirmado sozinho, e um movimento já decidido não recebe sugestão de regra. Uma regra que casa vence a última categoria usada no mesmo estabelecimento.
 - Importar a configuração troca o conjunto inteiro de regras. Um arquivo antigo, sem o campo `regras`, mantém as atuais; `"regras": []` apaga todas.

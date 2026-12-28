@@ -21,7 +21,7 @@ import java.io.File
 import java.lang.reflect.Proxy
 
 /**
- * Migrações da v1 à v8 (dados FICTICIOS).
+ * Migrações da v1 à v9 (dados FICTICIOS).
  *
  * O banco v1 é montado em arquivo com o SQL do esquema exportado (schemas/.../1.json), lido do
  * disco porque testes unitários rodam com o módulo app como diretório de trabalho. Assim não é
@@ -319,6 +319,56 @@ class AppDatabaseMigrationTest {
       )
       configDao.inserirRegras(listOf(nula, cheia))
       assertEquals(listOf(cheia, nula), configDao.listarRegras())
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `migracao da v8 preserva as regras e cria o lembrete vazio`() = runTest {
+    criarBancoV8()
+
+    val db = AppDatabase.criar(context)
+    try {
+      val configDao = db.configDao()
+      val antes = configDao.lerConfiguracao()
+      assertEquals(listOf("regra-1"), antes.regras.map { it.id })
+      assertEquals(listOf("limite-1"), antes.limites.map { it.limite.id })
+      assertEquals(null, antes.lembreteAlmoco)
+
+      // Cobre as colunas preenchidas e as nulas.
+      val cheio = LembreteAlmocoEntity(
+        ligado = true,
+        horario = "12:00",
+        dias = "seg,ter",
+        categoriaId = "c-1",
+        limiteId = "limite-1",
+        editadoNoCelular = true,
+      )
+      val lembreteDao = db.lembreteAlmocoDao()
+      lembreteDao.gravar(cheio)
+      assertEquals(cheio, lembreteDao.buscar())
+      val nulo = cheio.copy(categoriaId = null, limiteId = null, editadoNoCelular = false)
+      lembreteDao.gravar(nulo)
+      assertEquals(nulo, lembreteDao.buscar())
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Banco v7 com a migração 7 -> 8 do app aplicada e uma regra gravada. */
+  private fun criarBancoV8() {
+    criarBancoV7()
+    val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(AppDatabase.DB_NAME), null)
+    try {
+      AppDatabase.MIGRATION_7_8.migrate(comoSupport(db))
+      db.execSQL(
+        """
+        INSERT INTO config_regras (id, padrao, tipoPadrao, categoriaId, prioridade, ativa, ordem)
+        VALUES ('regra-1', '*exemplo*', 'wildcard', 'c-1', 10, 1, 0)
+        """.trimIndent()
+      )
+      db.version = 8
     } finally {
       db.close()
     }

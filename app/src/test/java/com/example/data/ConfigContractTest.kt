@@ -48,6 +48,13 @@ class ConfigContractTest {
         regra("regra-2", "shark|tubarao", "regex", ALIMENTACAO, prioridade = 20),
         regra("regra-3", "*99 FOOD*", "wildcard", ALIMENTACAO, prioridade = 30),
       ),
+      lembreteAlmoco = LembreteAlmocoConfigV1(
+        ligado = true,
+        horario = "12:00",
+        dias = listOf("seg", "ter", "qua", "sex"),
+        categoriaId = ALIMENTACAO,
+        limiteId = "limite-comida-fora",
+      ),
     )
     assertEquals(esperado, ConfigContract.interpretar(fixture))
   }
@@ -57,7 +64,8 @@ class ConfigContractTest {
     val semCampo = fixture.substringBefore(", \"regras\"") + "}"
     assertNull(ConfigContract.interpretar(semCampo).regras)
     assertEquals(
-      ConfigContract.interpretar(fixture).copy(regras = null),
+      // O corte leva junto o lembrete, que vem depois das regras.
+      ConfigContract.interpretar(fixture).copy(regras = null, lembreteAlmoco = null),
       ConfigContract.interpretar(semCampo),
     )
 
@@ -129,6 +137,43 @@ class ConfigContractTest {
     assertFalse(erro.message!!.contains("sigilo"))
 
     ConfigContract.interpretar(trocar("\"*UBER*\"", "\"*[a-(*\""))
+  }
+
+  @Test
+  fun `lembrete de almoco e opcional, e o limite dele tambem`() {
+    val semCampo = fixture.substringBefore(", \"lembreteAlmoco\"") + "}"
+    assertEquals(
+      ConfigContract.interpretar(fixture).copy(lembreteAlmoco = null),
+      ConfigContract.interpretar(semCampo),
+    )
+
+    val limite = "\"limiteId\": \"limite-comida-fora\""
+    listOf(trocar(limite, "\"limiteId\": null"), trocar(", $limite", "")).forEach {
+      assertNull(ConfigContract.interpretar(it).lembreteAlmoco!!.limiteId)
+    }
+
+    // Desligado, os dias não fazem falta.
+    val desligado = trocar(DIAS, "[]").replace("\"ligado\": true", "\"ligado\": false")
+    assertFalse(ConfigContract.interpretar(desligado).lembreteAlmoco!!.ligado)
+  }
+
+  @Test
+  fun `recusa lembrete de almoco invalido`() {
+    listOf("24:00", "12:60", "9:00", "12h", "12:00:00", "").forEach {
+      assertRecusa("horário inválido", trocar("\"12:00\"", "\"$it\""))
+    }
+    assertRecusa("dia da semana inválido", trocar("\"seg\"", "\"segunda\""))
+    assertRecusa("dia da semana repetido", trocar("\"seg\"", "\"ter\""))
+    assertRecusa("sem nenhum dia", trocar(DIAS, "[]"))
+    assertRecusa(
+      "usa uma categoria que não existe",
+      trocar("$DIAS, \"categoriaId\": \"$ALIMENTACAO\"", "$DIAS, \"categoriaId\": \"x\""),
+    )
+    assertRecusa(
+      "usa um limite que não existe",
+      trocar("\"limiteId\": \"limite-comida-fora\"", "\"limiteId\": \"x\""),
+    )
+    assertRecusa("incompleto", trocar("\"ligado\": true, ", ""))
   }
 
   private fun regra(
@@ -221,7 +266,8 @@ class ConfigContractTest {
   fun `arquivo sem limites continua valido`() {
     val antigo = fixture.substringBefore(", \"limites\"") + "}"
     assertEquals(
-      ConfigContract.interpretar(fixture).copy(limites = emptyList(), regras = null),
+      ConfigContract.interpretar(fixture)
+        .copy(limites = emptyList(), regras = null, lembreteAlmoco = null),
       ConfigContract.interpretar(antigo),
     )
   }
@@ -243,7 +289,7 @@ class ConfigContractTest {
 
   @Test
   fun `recusa limites invalidos`() {
-    assertRecusa("limite sem ID", trocar("\"limite-comida-fora\"", "\" \""))
+    assertRecusa("limite sem ID", trocar("\"id\": \"limite-comida-fora\"", "\"id\": \" \""))
     assertRecusa("limite sem ID", trocar("\"Comida fora\"", "\"\""))
     assertRecusa("período inválido", trocar("\"semanal\"", "\"anual\""))
     assertRecusa("maior que zero", trocar("\"valorCentavos\": 10000", "\"valorCentavos\": 0"))
@@ -313,6 +359,9 @@ class ConfigContractTest {
     const val SALARIO = "33333333-3333-4333-8333-333333333333"
     const val ANTIGA = "44444444-4444-4444-8444-444444444444"
     const val TRANSPORTE = "55555555-5555-4555-8555-555555555555"
+
+    /** Os dias do lembrete, como estão na fixture. */
+    const val DIAS = "[\"seg\", \"ter\", \"qua\", \"sex\"]"
   }
 }
 

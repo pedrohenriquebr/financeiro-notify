@@ -8,7 +8,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
-/** Conteúdo completo das tabelas config_* e os limites do celular, lidos de uma vez. */
+/** Conteúdo completo das tabelas config_*, limites e lembrete do celular, lidos de uma vez. */
 data class ConfigLocal(
   val estado: ConfigEstadoEntity?,
   val categorias: List<ConfigCategoriaEntity>,
@@ -17,6 +17,8 @@ data class ConfigLocal(
   /** Manuais e importados. */
   val limites: List<LimiteComCategorias> = emptyList(),
   val regras: List<ConfigRegraEntity> = emptyList(),
+  /** null = vale o padrão: nunca editado nem importado. */
+  val lembreteAlmoco: LembreteAlmocoEntity? = null,
 )
 
 /** Escrita somente por [trocarConfiguracao]; os métodos de apagar e inserir existem só para ela. */
@@ -57,6 +59,9 @@ interface ConfigDao {
   @Query("SELECT * FROM limites ORDER BY criadoEmMs, id")
   suspend fun listarLimites(): List<LimiteComCategorias>
 
+  @Query("SELECT * FROM lembrete_almoco LIMIT 1")
+  suspend fun buscarLembreteAlmoco(): LembreteAlmocoEntity?
+
   @Transaction
   suspend fun lerConfiguracao(): ConfigLocal {
     return ConfigLocal(
@@ -66,6 +71,7 @@ interface ConfigDao {
       metas = listarMetas(),
       limites = listarLimites(),
       regras = listarRegras(),
+      lembreteAlmoco = buscarLembreteAlmoco(),
     )
   }
 
@@ -77,6 +83,8 @@ interface ConfigDao {
    * que não estão no arquivo, manuais ou importados antes, ficam como estão.
    *
    * As [regras] são só do desktop: o conjunto é trocado em bloco. null mantém as atuais.
+   *
+   * O [lembreteAlmoco] não troca o que foi editado no celular; ver [paraLinha]. null mantém o atual.
    */
   @Transaction
   suspend fun trocarConfiguracao(
@@ -86,6 +94,7 @@ interface ConfigDao {
     metas: List<ConfigMetaEntity>,
     limites: List<LimiteConfigV1> = emptyList(),
     regras: List<ConfigRegraEntity>? = null,
+    lembreteAlmoco: LembreteAlmocoConfigV1? = null,
   ) {
     ConfigContract.exigirVersaoMaisNova(
       nova = estado.configVersao,
@@ -103,6 +112,10 @@ interface ConfigDao {
     if (regras != null) {
       apagarRegras()
       inserirRegras(regras)
+    }
+
+    if (lembreteAlmoco != null) {
+      gravarLembreteAlmoco(lembreteAlmoco.paraLinha(buscarLembreteAlmoco()))
     }
 
     val limitesAtuais = listarLimites().associateBy { it.limite.id }
@@ -148,6 +161,9 @@ interface ConfigDao {
 
   @Insert(onConflict = OnConflictStrategy.ABORT)
   suspend fun inserirEstado(estado: ConfigEstadoEntity)
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun gravarLembreteAlmoco(lembrete: LembreteAlmocoEntity)
 
   @Update
   suspend fun atualizarLimite(limite: LimiteEntity): Int

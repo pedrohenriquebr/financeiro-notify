@@ -260,6 +260,6 @@ object RegrasAlertaLimite {
   }
 
   /** Sem centavos quando o valor é redondo. */
-  private fun reais(centavos: Long): String =
+  internal fun reais(centavos: Long): String =
     UiFormatters.formatarCentavos(centavos, "BRL", sinal = null).removeSuffix(",00")
 }

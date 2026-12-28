@@ -183,6 +183,9 @@ class MainActivity : ComponentActivity() {
     lifecycleScope.launch {
       runCatching { (application as FinanceiroApp).container.avisosLimite.entregarAdiados() }
     }
+    lifecycleScope.launch {
+      runCatching { (application as FinanceiroApp).container.avisoAlmoco.garantirAgendamento() }
+    }
   }
 }
 
@@ -241,6 +244,7 @@ private fun FinanceiroRootScreen(
     if (uri != null) viewModel.prepararImportacaoConfig(uri)
   }
 
+  val lembreteState by viewModel.lembreteState.collectAsStateWithLifecycle()
   val estadoState by viewModel.estadoState.collectAsStateWithLifecycle()
   val saldos by viewModel.saldosState.collectAsStateWithLifecycle()
   val estadoLauncher = rememberLauncherForActivityResult(
@@ -579,6 +583,14 @@ private fun FinanceiroRootScreen(
             onToggleOcultarValoresAvisos = viewModel::setAvisosOcultarValores,
             onPermitirAvisos = permitirAvisos,
             onAbrirAjustesAvisos = abrirAjustesAvisos,
+            lembreteState = lembreteState,
+            onToggleLembrete = { ligado ->
+              viewModel.setLembreteLigado(ligado)
+              if (ligado && !lembreteState.permitido) permitirAvisos()
+            },
+            onHorarioLembrete = viewModel::setLembreteHorario,
+            onAlternarDiaLembrete = viewModel::alternarDiaLembrete,
+            onLiberarLembrete = viewModel::liberarLembreteParaImportacao,
           )
         }
       }

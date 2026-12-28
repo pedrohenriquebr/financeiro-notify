@@ -124,6 +124,11 @@ class ScreenshotTest {
             onToggleOcultarValoresAvisos = {},
             onPermitirAvisos = {},
             onAbrirAjustesAvisos = {},
+            lembreteState = LembreteUiState(),
+            onToggleLembrete = {},
+            onHorarioLembrete = {},
+            onAlternarDiaLembrete = {},
+            onLiberarLembrete = {},
           )
         }
       }

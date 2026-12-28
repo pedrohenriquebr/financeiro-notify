@@ -18,6 +18,7 @@ import com.example.data.EstadoRecusadoException
 import com.example.data.EventoDecisaoEntity
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
+import com.example.domain.DiaSemana
 import com.example.domain.ResumoImportacao
 import com.example.domain.ResumoImportacaoEstado
 import com.example.domain.SaldosOficiais
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalTime
 
 enum class ServiceStatusKind {
   PERMISSION_MISSING,
@@ -216,6 +218,19 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
     initialValue = AppUiState(),
   )
 
+  private val lembretePermitidoFlow = MutableStateFlow(true)
+
+  val lembreteState: StateFlow<LembreteUiState> = combine(
+    container.lembreteAlmocoRepository.observar(),
+    lembretePermitidoFlow,
+  ) { lembrete, permitido ->
+    LembreteUiState(lembrete, permitido)
+  }.stateIn(
+    scope = viewModelScope,
+    started = SharingStarted.WhileSubscribed(5_000),
+    initialValue = LembreteUiState(),
+  )
+
   /** Arquivo já validado, à espera da confirmação. */
   private var configPendente: ConfigMobileV1? = null
   private val importacaoFlow = MutableStateFlow(ConfigUiState())
@@ -267,6 +282,7 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
       } catch (e: Exception) {
         ConfigUiState(erro = "Falha ao gravar. A configuração anterior foi mantida.")
       }
+      reprogramarLembrete()
     }
   }
 
@@ -356,6 +372,7 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
   /** O usuário pode mudar isso fora do app; reler sempre que a tela voltar. */
   fun atualizarPermissaoAvisos() {
     avisosPermitidosFlow.value = container.avisosCategorizar.permitidos()
+    lembretePermitidoFlow.value = container.avisoAlmoco.permitidos()
   }
 
   fun setAvisosLigado(ligado: Boolean) {
@@ -370,6 +387,39 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
       container.preferencesStore.setAvisosOcultarValores(ocultar)
       container.avisosCategorizar.atualizar()
       container.avisosLimite.aoMudarOcultarValores()
+      container.avisoAlmoco.aoMudarOcultarValores()
+    }
+  }
+
+  fun setLembreteLigado(ligado: Boolean) =
+    editarLembrete { container.lembreteAlmocoRepository.setLigado(ligado) }
+
+  fun setLembreteHorario(horario: LocalTime) =
+    editarLembrete { container.lembreteAlmocoRepository.setHorario(horario) }
+
+  fun alternarDiaLembrete(dia: DiaSemana) =
+    editarLembrete { container.lembreteAlmocoRepository.alternarDia(dia) }
+
+  /** Não muda o lembrete atual; só deixa a próxima importação trocá-lo. */
+  fun liberarLembreteParaImportacao() {
+    viewModelScope.launch { container.lembreteAlmocoRepository.liberarImportacao() }
+  }
+
+  private fun editarLembrete(acao: suspend () -> Unit) {
+    viewModelScope.launch {
+      acao()
+      reprogramarLembrete()
+    }
+  }
+
+  /** O lembrete já está gravado; se falhar aqui, abrir o app de novo agenda o próximo. */
+  private suspend fun reprogramarLembrete() {
+    try {
+      container.avisoAlmoco.reprogramar()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      // Nada a desfazer.
     }
   }
 
