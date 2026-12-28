@@ -15,6 +15,15 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.5.0",
+      data = "2026-12-28",
+      itens = listOf(
+        "Limites e metas configuráveis por período (diário, semanal e mensal), editáveis no celular",
+        "Meta do dia recalculada a partir do envelope mensal, mostrada no Início com os limites mais apertados",
+        "Alertas de limite e meta do dia ao atingir os limiares configurados (padrão 80% e 100%), uma vez por período",
+      ),
+    ),
+    Release(
       versao = "1.4.0",
       data = "2026-12-28",
       itens = listOf(
