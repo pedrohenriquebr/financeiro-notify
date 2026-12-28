@@ -73,6 +73,7 @@ O Android 15+ pode ocultar de `NotificationListenerService` conteúdos classific
 - Conta apenas gasto confirmado, pela data da compra; estornos abatem. O que falta classificar aparece à parte, como "a revisar". As transações oficiais não somam nos limites, mas um gasto já classificado continua contando mesmo depois de aparecer no extrato importado.
 - Sem categoria escolhida, o limite conta qualquer gasto. Escolher um grupo inclui as categorias abaixo dele.
 - **Dia a dia** é um modelo de limite mensal com meta para hoje: (limite − gasto até ontem) ÷ dias restantes, com teto ajustável.
+- A aba **Principal** mostra a meta de hoje e os três limites ativos com maior percentual confirmado; tocar no card abre **Limites**.
 - O orçamento e as metas do desktop são somente leitura; dá para criar uma cópia editável no celular a partir deles.
 - Os alertas de limite ainda não são enviados: por enquanto, só a preferência é guardada.
 - **Ajustes** fica na engrenagem do topo.

@@ -440,6 +440,82 @@ class CalculoLimitesTest {
     assertEquals(listOf("pausado", "comum"), painel.mes.map { it.limite.id })
   }
 
+  // Início
+
+  @Test
+  fun `mais apertados sao ate tres ativos por percentual e nao por valor`() {
+    val painel = painel(
+      listOf(
+        limite(id = "folgado", valor = 100_000L),
+        limite(id = "medio", valor = 20_000L),
+        limite(PeriodoLimite.SEMANAL, id = "superado", valor = 5_000L),
+        limite(PeriodoLimite.DIARIO, id = "quase", valor = 12_000L),
+        limite(id = "pausado", valor = 1_000L).copy(ativo = false),
+        limite(id = "sem-categoria", valor = 1_000L, categorias = listOf("removida")),
+      ),
+      listOf(
+        LancamentoGasto(hoje, 10_000L, null, confirmado = true),
+        LancamentoGasto(hoje, 90_000L, null, confirmado = false),
+      ),
+    )
+
+    assertEquals(listOf("superado", "quase", "medio"), painel.maisApertados.map { it.limite.id })
+    assertEquals(listOf(200, 83, 50), painel.maisApertados.map { it.percentual })
+    assertNull(painel.destaqueDoDia)
+  }
+
+  @Test
+  fun `empate entre mais apertados segue a ordem da tela`() {
+    val painel = painel(
+      listOf(
+        limite(id = "mes"),
+        limite(PeriodoLimite.DIARIO, id = "dia"),
+        diaADia.copy(id = "destaque"),
+      ),
+      emptyList(),
+    )
+
+    assertEquals(listOf("destaque", "dia", "mes"), painel.maisApertados.map { it.limite.id })
+  }
+
+  @Test
+  fun `destaque do dia e o primeiro mensal ativo com meta`() {
+    val painel = painel(
+      listOf(
+        limite(id = "comum"),
+        diaADia.copy(id = "pausado", ativo = false),
+        diaADia.copy(id = "primeiro", modoMeta = ModoMetaDiaria.FIXA, metaFixaCentavos = 4_000L),
+        diaADia.copy(id = "segundo"),
+      ),
+      emptyList(),
+    )
+
+    assertEquals("primeiro", painel.destaqueDoDia?.limite?.id)
+    assertEquals(MetaDoDia.Valor(4_000L), painel.destaqueDoDia?.metaDoDia)
+  }
+
+  @Test
+  fun `a revisar de hoje nao inclui o dos outros dias`() {
+    val painel = painel(
+      listOf(diaADia),
+      listOf(
+        LancamentoGasto(hoje, 700L, null, confirmado = false),
+        LancamentoGasto(hoje.minusDays(1), 2_000L, null, confirmado = false),
+      ),
+    )
+
+    assertEquals(700L, painel.destaqueDoDia?.aRevisarHojeCentavos)
+    assertEquals(2_700L, painel.destaqueDoDia?.aRevisarCentavos)
+  }
+
+  @Test
+  fun `sem limite ativo nao ha destaque nem mais apertados`() {
+    val painel = painel(listOf(diaADia.copy(ativo = false)), emptyList())
+
+    assertNull(painel.destaqueDoDia)
+    assertEquals(emptyList<ProgressoLimite>(), painel.maisApertados)
+  }
+
   // Desktop
 
   @Test

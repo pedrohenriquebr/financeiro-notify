@@ -197,6 +197,57 @@ class ScreenshotTest {
   }
 
   @Test
+  fun principalComLimites() {
+    capturarPrincipalComLimites(
+      limitesFicticios(),
+      showSensitive = true,
+      arquivo = "principal-limites.png",
+    )
+  }
+
+  @Test
+  fun principalComLimitesOcultos() {
+    capturarPrincipalComLimites(
+      limitesFicticios(),
+      showSensitive = false,
+      arquivo = "principal-limites-ocultos.png",
+    )
+  }
+
+  @Test
+  fun principalSemLimites() {
+    capturarPrincipalComLimites(
+      LimitesUiState(carregando = false),
+      showSensitive = false,
+      arquivo = "principal-limites-vazio.png",
+    )
+  }
+
+  private fun capturarPrincipalComLimites(
+    limites: LimitesUiState,
+    showSensitive: Boolean,
+    arquivo: String,
+  ) {
+    composeRule.setContent {
+      MyApplicationTheme {
+        Surface {
+          MainScreen(
+            state = estadoConectado().copy(showSensitiveValues = showSensitive),
+            onOpenNotificationSettings = {},
+            onReconnectService = {},
+            onSyncNow = {},
+            onReconnectDrive = {},
+            onToggleSensitive = {},
+            saldos = SaldosOficiais(conciliadoAte = null, contas = contasFicticias),
+            limites = limites,
+          )
+        }
+      }
+    }
+    composeRule.onRoot().captureRoboImage("../docs/screenshots/$arquivo")
+  }
+
+  @Test
   fun movimentosOficiais() {
     val transacoes = listOf(
       EstadoTransacaoEntity("tx-10", "2026-12-20", -2_590L, "Café fictício", "cafe", "conta-1", false),
