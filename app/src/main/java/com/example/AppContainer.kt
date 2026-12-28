@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.data.AppDatabase
 import com.example.data.AppPreferencesStore
 import com.example.data.CaptureRepository
+import com.example.data.DecisoesRepository
 import com.example.data.FinanceiroDao
 import com.example.sync.DriveApiClient
 import com.example.sync.DriveAuthManager
@@ -27,6 +28,11 @@ class AppContainer(context: Context) {
     dao = dao,
     prefs = preferencesStore,
     onRecordSaved = { syncScheduler.enqueueAfterCapture() },
+  )
+
+  val decisoesRepository: DecisoesRepository = DecisoesRepository(
+    dao = database.decisoesDao(),
+    prefs = preferencesStore,
   )
 
   val syncEngine: SyncEngine = SyncEngine(

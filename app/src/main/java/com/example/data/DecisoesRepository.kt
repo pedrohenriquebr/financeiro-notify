@@ -1,0 +1,81 @@
+package com.example.data
+
+import com.example.domain.DecisoesVigentes
+import com.example.domain.GrupoAvisos
+import com.example.domain.NaturezaMovimento
+import com.example.domain.TipoEventoDecisao
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import java.util.UUID
+
+/**
+ * Decisões do usuário sobre as capturas, gravadas como eventos imutáveis.
+ * Cada decisão vale para todos os registros do mesmo grupo ([GrupoAvisos.grupoId]).
+ */
+class DecisoesRepository(
+  private val dao: DecisoesDao,
+  private val prefs: AppPreferencesStore,
+  private val nowProvider: () -> Long = { System.currentTimeMillis() },
+) {
+
+  /** Define ou corrige a classificação; a categoria é opcional até a primeira importação. */
+  suspend fun registrarClassificacao(
+    registro: NotificationRecordEntity,
+    natureza: NaturezaMovimento,
+    categoriaId: String? = null,
+    categoriaNome: String? = null,
+    configVersao: Long? = null,
+    nota: String? = null,
+  ): EventoDecisaoEntity = registrar(
+    registro = registro,
+    tipo = TipoEventoDecisao.CLASSIFICACAO_DEFINIDA,
+    natureza = natureza,
+    categoriaId = categoriaId,
+    categoriaNome = categoriaNome,
+    configVersao = configVersao,
+    nota = nota,
+  )
+
+  suspend fun registrarIgnorado(registro: NotificationRecordEntity): EventoDecisaoEntity =
+    registrar(registro, TipoEventoDecisao.IGNORADO)
+
+  suspend fun registrarDesfeito(registro: NotificationRecordEntity): EventoDecisaoEntity =
+    registrar(registro, TipoEventoDecisao.DESFEITO)
+
+  /**
+   * Mapa grupoId -> decisão vigente. É um mapa para que a tela Revisar (etapa 3) consulte cada
+   * registro por [GrupoAvisos.grupoId]: grupo ausente significa pendência.
+   */
+  fun observarDecisoesVigentes(): Flow<Map<String, EventoDecisaoEntity>> =
+    dao.observarEventos()
+      .map { DecisoesVigentes.derivar(it) }
+      .flowOn(Dispatchers.Default)
+
+  private suspend fun registrar(
+    registro: NotificationRecordEntity,
+    tipo: TipoEventoDecisao,
+    natureza: NaturezaMovimento? = null,
+    categoriaId: String? = null,
+    categoriaNome: String? = null,
+    configVersao: Long? = null,
+    nota: String? = null,
+  ): EventoDecisaoEntity = dao.inserirComProximaSequencia(
+    EventoDecisaoEntity(
+      eventoId = UUID.randomUUID().toString(),
+      dispositivoId = prefs.obterOuCriarDispositivoId(),
+      sequencia = 0L, // definida pelo DAO dentro da transação
+      criadoEmMs = nowProvider(),
+      tipo = tipo.codigo,
+      registroId = registro.id,
+      chaveNotificacao = registro.chaveNotificacao,
+      grupoId = GrupoAvisos.grupoId(registro),
+      natureza = natureza?.codigo,
+      categoriaId = categoriaId,
+      categoriaNome = categoriaNome,
+      configVersao = configVersao,
+      nota = nota,
+    )
+  )
+}
