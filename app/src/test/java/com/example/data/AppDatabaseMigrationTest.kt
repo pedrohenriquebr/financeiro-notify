@@ -1,0 +1,195 @@
+package com.example.data
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/**
+ * Migração v1 -> v2 (dados FICTICIOS).
+ *
+ * O banco v1 é montado em arquivo com o SQL do esquema exportado (schemas/.../1.json), lido do
+ * disco porque testes unitários rodam com o módulo app como diretório de trabalho. Assim não é
+ * preciso room-testing nem copiar o esquema para assets. A abertura usa AppDatabase.criar, o
+ * mesmo caminho do app: o Room executa a migração e valida todas as tabelas contra as entidades.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class AppDatabaseMigrationTest {
+
+  private lateinit var context: Context
+
+  @Before
+  fun setUp() {
+    context = ApplicationProvider.getApplicationContext()
+    context.deleteDatabase(AppDatabase.DB_NAME)
+  }
+
+  @After
+  fun tearDown() {
+    context.deleteDatabase(AppDatabase.DB_NAME)
+  }
+
+  @Test
+  fun `migracao preserva registros e lotes e cria a tabela de eventos`() = runTest {
+    criarBancoV1()
+
+    val db = AppDatabase.criar(context)
+    try {
+      val dao = db.financeiroDao()
+      assertEquals(
+        listOf(REGISTRO_SEM_LOTE, REGISTRO_COM_LOTE),
+        dao.observarUltimos50().first(),
+      )
+      assertEquals(LOTE, dao.buscarLotePorId(LOTE.loteId))
+
+      val decisoesDao = db.decisoesDao()
+      assertEquals(emptyList<EventoDecisaoEntity>(), decisoesDao.observarEventos().first())
+      val gravado = decisoesDao.inserirComProximaSequencia(EVENTO)
+      assertEquals(1L, gravado.sequencia)
+      assertEquals(listOf(gravado), decisoesDao.observarEventos().first())
+    } finally {
+      db.close()
+    }
+  }
+
+  private fun criarBancoV1() {
+    val esquema = Json.parseToJsonElement(File(ESQUEMA_V1).readText())
+      .jsonObject.getValue("database").jsonObject
+    val arquivo = context.getDatabasePath(AppDatabase.DB_NAME)
+    arquivo.parentFile?.mkdirs()
+
+    val db = SQLiteDatabase.openOrCreateDatabase(arquivo, null)
+    try {
+      for (entidade in esquema.getValue("entities").jsonArray.map { it.jsonObject }) {
+        val tabela = entidade.getValue("tableName").jsonPrimitive.content
+        val indices = entidade.getValue("indices").jsonArray.map { it.jsonObject }
+        (listOf(entidade) + indices).forEach { item ->
+          val sql = item.getValue("createSql").jsonPrimitive.content
+          db.execSQL(sql.replace("\${TABLE_NAME}", tabela))
+        }
+      }
+      esquema.getValue("setupQueries").jsonArray.forEach { db.execSQL(it.jsonPrimitive.content) }
+
+      inserirLoteV1(db, LOTE)
+      inserirRegistroV1(db, REGISTRO_COM_LOTE)
+      inserirRegistroV1(db, REGISTRO_SEM_LOTE)
+      db.version = 1
+    } finally {
+      db.close()
+    }
+  }
+
+  private fun inserirLoteV1(db: SQLiteDatabase, lote: SyncBatchEntity) {
+    db.execSQL(
+      """
+      INSERT INTO lotes (loteId, driveFileId, nomeArquivo, geradoEm, geradoEmMs, status,
+        tentativas, ultimoErro, enviadoEmMs, payloadJson)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      """.trimIndent(),
+      arrayOf<Any?>(
+        lote.loteId, lote.driveFileId, lote.nomeArquivo, lote.geradoEm, lote.geradoEmMs,
+        lote.status, lote.tentativas, lote.ultimoErro, lote.enviadoEmMs, lote.payloadJson,
+      ),
+    )
+  }
+
+  private fun inserirRegistroV1(db: SQLiteDatabase, r: NotificationRecordEntity) {
+    db.execSQL(
+      """
+      INSERT INTO registros (id, conteudoHash, chaveNotificacao, banco, pacote, quandoMs,
+        dataHora, valorCentavos, moeda, sinal, tipo, situacao, estabelecimento, titulo, texto,
+        revisar, motivosRevisaoJson, criadoEmMs, loteId)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      """.trimIndent(),
+      arrayOf<Any?>(
+        r.id, r.conteudoHash, r.chaveNotificacao, r.banco, r.pacote, r.quandoMs,
+        r.dataHora, r.valorCentavos, r.moeda, r.sinal, r.tipo, r.situacao, r.estabelecimento,
+        r.titulo, r.texto, if (r.revisar) 1 else 0, r.motivosRevisaoJson, r.criadoEmMs, r.loteId,
+      ),
+    )
+  }
+
+  private companion object {
+    const val ESQUEMA_V1 = "schemas/com.example.data.AppDatabase/1.json"
+
+    val LOTE = SyncBatchEntity(
+      loteId = "lote-ficticio",
+      driveFileId = "arquivo-ficticio",
+      nomeArquivo = "exemplo.json",
+      geradoEm = "2030-01-15T13:00:00Z",
+      geradoEmMs = 1_894_701_900_000L,
+      status = SyncBatchEntity.STATUS_ENVIADO,
+      tentativas = 1,
+      ultimoErro = null,
+      enviadoEmMs = 1_894_701_950_000L,
+      payloadJson = """{"exemplo":true}""",
+    )
+
+    val REGISTRO_COM_LOTE = NotificationRecordEntity(
+      id = "r-com-lote",
+      conteudoHash = "h-1",
+      chaveNotificacao = "grupo-a",
+      banco = "inter",
+      pacote = "br.com.intermedium",
+      quandoMs = 1_894_701_800_000L,
+      dataHora = "2030-01-15T10:00:00.000-03:00",
+      valorCentavos = 1000L,
+      moeda = "BRL",
+      sinal = -1,
+      tipo = "compra",
+      situacao = "efetivada",
+      estabelecimento = "LOJA FICTICIA",
+      titulo = "Compra",
+      texto = "Compra R$ 10,00",
+      revisar = false,
+      motivosRevisaoJson = "[]",
+      criadoEmMs = 1_894_701_800_000L,
+      loteId = "lote-ficticio",
+    )
+
+    /** Cobre as colunas nulas e o booleano verdadeiro. */
+    val REGISTRO_SEM_LOTE = REGISTRO_COM_LOTE.copy(
+      id = "r-sem-lote",
+      conteudoHash = "h-2",
+      chaveNotificacao = "grupo-b",
+      quandoMs = 1_894_701_860_000L,
+      valorCentavos = null,
+      moeda = null,
+      sinal = null,
+      estabelecimento = null,
+      revisar = true,
+      motivosRevisaoJson = """["motivo_ficticio"]""",
+      loteId = null,
+    )
+
+    val EVENTO = EventoDecisaoEntity(
+      eventoId = "evento-ficticio",
+      dispositivoId = "dispositivo-ficticio",
+      sequencia = 0L,
+      criadoEmMs = 1_894_702_000_000L,
+      tipo = "classificacao_definida",
+      registroId = "r-com-lote",
+      chaveNotificacao = "grupo-a",
+      grupoId = "grupo-a|v1000|s-1",
+      natureza = "gasto",
+      categoriaId = null,
+      categoriaNome = null,
+      configVersao = null,
+      nota = null,
+    )
+  }
+}

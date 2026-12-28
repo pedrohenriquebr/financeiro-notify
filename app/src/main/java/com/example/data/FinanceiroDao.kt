@@ -136,6 +136,7 @@ interface FinanceiroDao {
     associarRegistrosAoLote(registroIds, lote.loteId)
   }
 
+  /** Mesmo critério de [apagarRegistrosEnviadosAnterioresA]; alterar os dois juntos. */
   @Query(
     """
     SELECT COUNT(*) FROM registros r
@@ -143,10 +144,23 @@ interface FinanceiroDao {
     WHERE l.status = 'enviado'
       AND l.enviadoEmMs IS NOT NULL
       AND l.enviadoEmMs < :limiteMs
+      AND NOT EXISTS (
+        SELECT 1 FROM eventos_decisao e
+        WHERE e.grupoId = CASE
+            WHEN r.valorCentavos IS NOT NULL AND r.sinal IS NOT NULL
+            THEN r.chaveNotificacao || '|v' || r.valorCentavos || '|s' || r.sinal
+            ELSE r.chaveNotificacao
+          END
+          AND e.statusEnvio = 'pendente'
+      )
     """
   )
   suspend fun contarEnviadosAnterioresA(limiteMs: Long): Int
 
+  /**
+   * Preserva o grupo inteiro enquanto houver decisão dele ainda não enviada.
+   * O CASE reproduz GrupoAvisos.grupoId; alterar os dois juntos.
+   */
   @Query(
     """
     DELETE FROM registros
@@ -155,6 +169,15 @@ interface FinanceiroDao {
       WHERE status = 'enviado'
         AND enviadoEmMs IS NOT NULL
         AND enviadoEmMs < :limiteMs
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM eventos_decisao e
+      WHERE e.grupoId = CASE
+          WHEN registros.valorCentavos IS NOT NULL AND registros.sinal IS NOT NULL
+          THEN registros.chaveNotificacao || '|v' || registros.valorCentavos || '|s' || registros.sinal
+          ELSE registros.chaveNotificacao
+        END
+        AND e.statusEnvio = 'pendente'
     )
     """
   )

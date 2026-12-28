@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.UUID
 
 private val Context.financeiroDataStore: DataStore<Preferences> by preferencesDataStore(
   name = "financeiro_prefs"
@@ -182,6 +183,16 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     }
   }
 
+  /** UUID aleatório desta instalação, gerado uma única vez; o edit do DataStore é atômico. */
+  suspend fun obterOuCriarDispositivoId(): String {
+    val prefs = dataStore.edit { prefs ->
+      if (prefs[KEY_DISPOSITIVO_ID] == null) {
+        prefs[KEY_DISPOSITIVO_ID] = UUID.randomUUID().toString()
+      }
+    }
+    return checkNotNull(prefs[KEY_DISPOSITIVO_ID])
+  }
+
   private fun decodeApps(raw: String?): List<MonitoredApp> {
     if (raw.isNullOrBlank()) return MonitoredApp.PADRAO
     return runCatching {
@@ -205,5 +216,6 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     private val KEY_DRIVE_RECONNECT_REQUIRED = booleanPreferencesKey("drive_reconnect_required")
     private val KEY_LAST_SYNC_SUCCESS_AT = longPreferencesKey("last_sync_success_at_ms")
     private val KEY_LAST_SYNC_ERROR = stringPreferencesKey("last_sync_error")
+    private val KEY_DISPOSITIVO_ID = stringPreferencesKey("dispositivo_id")
   }
 }
