@@ -8,6 +8,14 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.4.0] - 2026-12-28
+
+### Adicionado
+
+- Importação do estado do desktop: todas as transações oficiais e saldos por conta, com "conciliado até"
+- Movimentos com seletor Prévias | Oficiais, sem somar os dois
+- Vínculo "Já no extrato": captura já presente nas transações oficiais sai do Revisar e dos totais de prévia
+
 ## [1.3.0] - 2026-12-28
 
 ### Adicionado

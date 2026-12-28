@@ -15,6 +15,15 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.4.0",
+      data = "2026-12-28",
+      itens = listOf(
+        "Importação do estado do desktop: todas as transações oficiais e saldos por conta, com \"conciliado até\"",
+        "Movimentos com seletor Prévias | Oficiais, sem somar os dois",
+        "Vínculo \"Já no extrato\": captura já presente nas transações oficiais sai do Revisar e dos totais de prévia",
+      ),
+    ),
+    Release(
       versao = "1.3.0",
       data = "2026-12-28",
       itens = listOf(
