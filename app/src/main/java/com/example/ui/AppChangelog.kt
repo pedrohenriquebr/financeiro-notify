@@ -15,6 +15,13 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.7.0",
+      data = "2026-12-28",
+      itens = listOf(
+        "Regras de categorização automática do desktop importadas no arquivo de configuração: captura de Uber já sugere Transporte, Shark/Tubarão e 99 Food sugerem Alimentação, para confirmar em um toque no aviso ou no Revisar",
+      ),
+    ),
+    Release(
       versao = "1.6.0",
       data = "2026-12-28",
       itens = listOf(

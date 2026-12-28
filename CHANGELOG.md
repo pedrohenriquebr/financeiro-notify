@@ -8,6 +8,12 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.7.0] - 2026-12-28
+
+### Adicionado
+
+- Regras de categorização automática do desktop importadas no arquivo de configuração: captura de Uber já sugere Transporte, Shark/Tubarão e 99 Food sugerem Alimentação, para confirmar em um toque no aviso ou no Revisar
+
 ## [1.6.0] - 2026-12-28
 
 ### Adicionado
