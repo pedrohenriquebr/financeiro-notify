@@ -21,7 +21,7 @@ import java.io.File
 import java.lang.reflect.Proxy
 
 /**
- * Migrações v1 -> v2 -> v3 -> v4 -> v5 -> v6 (dados FICTICIOS).
+ * Migrações v1 -> v2 -> v3 -> v4 -> v5 -> v6 -> v7 (dados FICTICIOS).
  *
  * O banco v1 é montado em arquivo com o SQL do esquema exportado (schemas/.../1.json), lido do
  * disco porque testes unitários rodam com o módulo app como diretório de trabalho. Assim não é
@@ -225,6 +225,71 @@ class AppDatabaseMigrationTest {
 
       alertasDao.aplicar(emptyList(), listOf(enviado), limparAntesDeMs = 0L)
       assertEquals(emptyList<AlertaLimiteEntity>(), alertasDao.listar())
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `migracao da v6 preserva limites e alertas e marca os limites como manuais`() = runTest {
+    criarBancoV6()
+
+    val db = AppDatabase.criar(context)
+    try {
+      assertEquals(listOf(EVENTO), db.decisoesDao().observarEventos().first())
+      assertEquals(listOf("c-1"), db.configDao().listarCategorias().map { it.id })
+
+      val limite = LimiteEntity(
+        id = "limite-1",
+        nome = "Exemplo",
+        periodo = "mensal",
+        valorCentavos = 1_000L,
+        alertas = true,
+        limiares = "80,100",
+        modoMeta = "nenhuma",
+        metaFixaCentavos = null,
+        tetoMetaCentesimos = null,
+        ativo = true,
+        metaDesktopId = null,
+        prazoMeta = null,
+        criadoEmMs = 1L,
+        origem = "manual",
+      )
+      val categorias = listOf(LimiteCategoriaEntity("limite-1", "c-1", "Exemplo"))
+      assertEquals(
+        listOf(LimiteComCategorias(limite, categorias)),
+        db.limitesDao().observarLimites().first(),
+      )
+
+      val alerta = AlertaLimiteEntity(
+        limiteId = "limite-1",
+        serie = "periodo",
+        janelaInicio = "2030-01-01",
+        limiar = 80,
+        estado = "enviado",
+        enviadoEmMs = 1_000L,
+        audivel = true,
+      )
+      assertEquals(listOf(alerta), db.alertasLimiteDao().listar())
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Banco v5 com a migração 5 -> 6 do app aplicada e um alerta gravado. */
+  private fun criarBancoV6() {
+    criarBancoV5()
+    val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(AppDatabase.DB_NAME), null)
+    try {
+      AppDatabase.MIGRATION_5_6.migrate(comoSupport(db))
+      db.execSQL(
+        """
+        INSERT INTO alertas_limite (limiteId, serie, janelaInicio, limiar, estado, enviadoEmMs,
+          audivel)
+        VALUES ('limite-1', 'periodo', '2030-01-01', 80, 'enviado', 1000, 1)
+        """.trimIndent()
+      )
+      db.version = 6
     } finally {
       db.close()
     }

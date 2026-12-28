@@ -4,12 +4,16 @@ import com.example.domain.CategoriaLimite
 import com.example.domain.FormularioLimite
 import com.example.domain.Limite
 import com.example.domain.ModoMetaDiaria
+import com.example.domain.OrigemLimite
 import com.example.domain.PeriodoLimite
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
-/** Limites do celular. Só existem no aparelho: não vão para o Drive nem alteram config_*. */
+/**
+ * Limites do celular, criados aqui ou importados do desktop (ver [ConfigRepository.importar]).
+ * Não vão para o Drive nem alteram config_*.
+ */
 class LimitesRepository(
   private val dao: LimitesDao,
   private val nowProvider: () -> Long = { System.currentTimeMillis() },
@@ -48,6 +52,7 @@ class LimitesRepository(
     metaDesktopId = limite.metaDesktopId,
     prazoMeta = limite.prazoMeta,
     criadoEmMs = limite.criadoEmMs,
+    origem = limite.origem.codigo,
   )
 
   private fun paraDominio(linha: LimiteComCategorias): Limite {
@@ -69,6 +74,7 @@ class LimitesRepository(
       metaDesktopId = limite.metaDesktopId,
       prazoMeta = limite.prazoMeta,
       criadoEmMs = limite.criadoEmMs,
+      origem = OrigemLimite.deCodigo(limite.origem) ?: OrigemLimite.MANUAL,
     )
   }
 }

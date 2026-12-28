@@ -8,7 +8,10 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
-/** Gravação somente por [salvar] e [excluir]; os demais métodos de escrita existem só para eles. */
+/**
+ * Gravação somente por [salvar] e [excluir]; os demais métodos de escrita existem só para eles.
+ * Os limites do arquivo do desktop são gravados por [ConfigDao.trocarConfiguracao].
+ */
 @Dao
 interface LimitesDao {
 

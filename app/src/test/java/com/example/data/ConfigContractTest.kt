@@ -25,6 +25,21 @@ class ConfigContractTest {
       ),
       orcamento = listOf(OrcamentoConfigV1(ALIMENTACAO, "Alimentação", 2027, 1, 90_000L)),
       metas = listOf(MetaConfigV1("meta-1", "Reserva fictícia", 1_000_000L, "2027-12-31")),
+      limites = listOf(
+        LimiteConfigV1(
+          id = "limite-comida-fora",
+          nome = "Comida fora",
+          periodo = "semanal",
+          valorCentavos = 10_000L,
+          categoriaIds = listOf(ALIMENTACAO),
+          alertas = true,
+          limiares = listOf(80, 100),
+          modoMeta = "nenhuma",
+          metaFixaCentavos = null,
+          tetoMetaCentesimos = 150,
+          pausado = false,
+        ),
+      ),
     )
     assertEquals(esperado, ConfigContract.interpretar(fixture))
   }
@@ -84,6 +99,76 @@ class ConfigContractTest {
     assertRecusa("valor negativo", trocar("90000", "-1"))
     assertRecusa("valor negativo", trocar("1000000", "-1"))
     assertRecusa("prazo inválido", trocar("2027-12-31", "2027-02-29"))
+  }
+
+  @Test
+  fun `arquivo sem limites continua valido`() {
+    val antigo = fixture.substringBefore(", \"limites\"") + "}"
+    assertEquals(
+      ConfigContract.interpretar(fixture).copy(limites = emptyList()),
+      ConfigContract.interpretar(antigo),
+    )
+  }
+
+  @Test
+  fun `aceita meta fixa mensal, qualquer categoria e alertas desligados sem percentual`() {
+    val texto = trocar("\"semanal\"", "\"mensal\"")
+      .replace("\"nenhuma\"", "\"fixa\"")
+      .replace("\"metaFixaCentavos\": null", "\"metaFixaCentavos\": 500")
+      .replace("\"tetoMetaCentesimos\": 150", "\"tetoMetaCentesimos\": null")
+      .replace("[\"$ALIMENTACAO\"]", "[]")
+      .replace("\"alertas\": true, \"limiares\": [80, 100]", "\"alertas\": false, \"limiares\": []")
+    val limite = ConfigContract.interpretar(texto).limites.single()
+    assertEquals(500L, limite.metaFixaCentavos)
+    assertEquals(null, limite.tetoMetaCentesimos)
+    assertEquals(emptyList<String>(), limite.categoriaIds)
+    assertEquals(emptyList<Int>(), limite.limiares)
+  }
+
+  @Test
+  fun `recusa limites invalidos`() {
+    assertRecusa("limite sem ID", trocar("\"limite-comida-fora\"", "\" \""))
+    assertRecusa("limite sem ID", trocar("\"Comida fora\"", "\"\""))
+    assertRecusa("período inválido", trocar("\"semanal\"", "\"anual\""))
+    assertRecusa("maior que zero", trocar("\"valorCentavos\": 10000", "\"valorCentavos\": 0"))
+    assertRecusa("usa uma categoria que não existe", trocar("[\"$ALIMENTACAO\"]", "[\"x\"]"))
+    assertRecusa(
+      "categoria repetida",
+      trocar("[\"$ALIMENTACAO\"]", "[\"$ALIMENTACAO\", \"$ALIMENTACAO\"]"),
+    )
+    // Falta de campo obrigatório, inclusive o teto, que não pode virar "sem teto" em silêncio.
+    assertRecusa("incompleto", trocar(", \"tetoMetaCentesimos\": 150", ""))
+  }
+
+  @Test
+  fun `recusa ID de limite repetido`() {
+    val limite = fixture.substringAfter("\"limites\": [").substringBeforeLast("]}")
+    assertRecusa("limites com ID repetido", trocar(limite, "$limite, $limite"))
+  }
+
+  @Test
+  fun `recusa percentuais de alerta invalidos`() {
+    assertRecusa("fora de 1 a 200", trocar("[80, 100]", "[0, 100]"))
+    assertRecusa("fora de 1 a 200", trocar("[80, 100]", "[80, 201]"))
+    assertRecusa("fora de ordem", trocar("[80, 100]", "[100, 80]"))
+    assertRecusa("repetidos", trocar("[80, 100]", "[80, 80]"))
+    assertRecusa("sem nenhum percentual", trocar("[80, 100]", "[]"))
+  }
+
+  @Test
+  fun `recusa meta diaria invalida`() {
+    assertRecusa("modo de meta diária", trocar("\"nenhuma\"", "\"outra\""))
+    assertRecusa("só existe em limite mensal", trocar("\"nenhuma\"", "\"recalculada\""))
+    assertRecusa(
+      "fora do modo fixa",
+      trocar("\"metaFixaCentavos\": null", "\"metaFixaCentavos\": 500"),
+    )
+    val fixaSemValor = trocar("\"semanal\"", "\"mensal\"").replace("\"nenhuma\"", "\"fixa\"")
+    assertRecusa("meta fixa maior que zero", fixaSemValor)
+    assertRecusa(
+      "meta fixa maior que zero",
+      fixaSemValor.replace("\"metaFixaCentavos\": null", "\"metaFixaCentavos\": 0"),
+    )
   }
 
   @Test

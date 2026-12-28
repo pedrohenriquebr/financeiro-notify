@@ -1,14 +1,16 @@
 package com.example.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import com.example.domain.OrigemLimite
 
 /*
- * Limites criados no celular. Não têm chave estrangeira para config_*: importar a configuração
- * apaga e regrava aquelas tabelas, e os limites precisam sobreviver a isso.
+ * Limites criados no celular ou importados do desktop. Não têm chave estrangeira para config_*:
+ * importar a configuração apaga e regrava aquelas tabelas, e os limites precisam sobreviver a isso.
  *
  * Qualquer mudança de coluna exige nova migração em AppDatabase.
  */
@@ -35,6 +37,9 @@ data class LimiteEntity(
   /** Data ISO (aaaa-mm-dd) copiada da meta do desktop. */
   val prazoMeta: String?,
   val criadoEmMs: Long,
+  /** Código de OrigemLimite. O padrão da coluna é o mesmo da migração 6 -> 7. */
+  @ColumnInfo(defaultValue = "manual")
+  val origem: String = OrigemLimite.MANUAL.codigo,
 )
 
 /** Categorias de um limite; nenhuma linha = todas as categorias. */
@@ -62,4 +67,33 @@ data class LimiteComCategorias(
   val limite: LimiteEntity,
   @Relation(parentColumn = "id", entityColumn = "limiteId")
   val categorias: List<LimiteCategoriaEntity>,
+)
+
+/**
+ * Linhas a gravar para um limite do arquivo. Tudo o que está no contrato sobrescreve [atual],
+ * inclusive edições feitas no celular; o que não está (data de criação e vínculo com a meta) fica.
+ */
+internal fun LimiteConfigV1.paraLinhas(
+  atual: LimiteEntity?,
+  /** Nome de cada categoria do arquivo, por ID. */
+  nomesCategorias: Map<String, String>,
+  agoraMs: Long,
+) = LimiteComCategorias(
+  limite = LimiteEntity(
+    id = id,
+    nome = nome,
+    periodo = periodo,
+    valorCentavos = valorCentavos,
+    alertas = alertas,
+    limiares = limiares.joinToString(","),
+    modoMeta = modoMeta,
+    metaFixaCentavos = metaFixaCentavos,
+    tetoMetaCentesimos = tetoMetaCentesimos,
+    ativo = !pausado,
+    metaDesktopId = atual?.metaDesktopId,
+    prazoMeta = atual?.prazoMeta,
+    criadoEmMs = atual?.criadoEmMs ?: agoraMs,
+    origem = OrigemLimite.IMPORTADO.codigo,
+  ),
+  categorias = categoriaIds.map { LimiteCategoriaEntity(id, it, nomesCategorias.getValue(it)) },
 )

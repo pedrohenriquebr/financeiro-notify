@@ -53,7 +53,10 @@ class ConfigRepository(
     return ResumoImportacao.calcular(atual, nova)
   }
 
-  /** Troca atômica; em caso de exceção, a configuração anterior permanece. */
+  /**
+   * Troca atômica, incluindo os limites do arquivo; em caso de exceção, a configuração e os limites
+   * anteriores permanecem. Ver em [ConfigDao.trocarConfiguracao] o que acontece com cada limite.
+   */
   suspend fun importar(nova: ConfigMobileV1) {
     dao.trocarConfiguracao(
       estado = ConfigEstadoEntity(
@@ -88,6 +91,7 @@ class ConfigRepository(
           prazo = it.prazo,
         )
       },
+      limites = nova.limites,
     )
   }
 }

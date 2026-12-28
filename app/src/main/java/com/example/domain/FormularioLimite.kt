@@ -71,6 +71,8 @@ data class FormularioLimite(
   val ativo: Boolean = true,
   val metaDesktopId: String? = null,
   val prazoMeta: String? = null,
+  /** Não é editável: limite importado continua importado, e a próxima importação o sobrescreve. */
+  val origem: OrigemLimite = OrigemLimite.MANUAL,
 ) {
   /** A meta por dia só existe em limite mensal. */
   private val modoEfetivo: ModoMetaDiaria
@@ -115,6 +117,7 @@ data class FormularioLimite(
       metaDesktopId = metaDesktopId,
       prazoMeta = prazoMeta,
       criadoEmMs = criadoEmMs ?: agoraMs,
+      origem = origem,
     )
   }
 
@@ -151,6 +154,7 @@ data class FormularioLimite(
       ativo = limite.ativo,
       metaDesktopId = limite.metaDesktopId,
       prazoMeta = limite.prazoMeta,
+      origem = limite.origem,
     )
 
     /** Cópia local editável; a meta do desktop não é alterada. */

@@ -23,7 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     LimiteCategoriaEntity::class,
     AlertaLimiteEntity::class,
   ],
-  version = 6,
+  version = 7,
   exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -255,6 +255,16 @@ abstract class AppDatabase : RoomDatabase() {
       }
     }
 
+    /**
+     * v6 -> v7: só adiciona a origem do limite; os existentes viram manuais.
+     * O padrão precisa corresponder ao de [LimiteEntity.origem].
+     */
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `limites` ADD COLUMN `origem` TEXT NOT NULL DEFAULT 'manual'")
+      }
+    }
+
     fun criar(context: Context): AppDatabase {
       return Room.databaseBuilder(
         context.applicationContext,
@@ -267,6 +277,7 @@ abstract class AppDatabase : RoomDatabase() {
           MIGRATION_3_4,
           MIGRATION_4_5,
           MIGRATION_5_6,
+          MIGRATION_6_7,
         )
         .build()
     }
