@@ -115,26 +115,10 @@ fun MainScreen(
             )
           }
 
-          TextButton(
-            onClick = onToggleSensitive,
-            modifier = Modifier.testTag("toggle_sensitive_button"),
-          ) {
-            Icon(
-              imageVector = if (state.showSensitiveValues) {
-                Icons.Rounded.VisibilityOff
-              } else {
-                Icons.Rounded.Visibility
-              },
-              contentDescription = if (state.showSensitiveValues) {
-                "Ocultar valores e textos"
-              } else {
-                "Mostrar valores e textos"
-              },
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.size(6.dp))
-            Text(if (state.showSensitiveValues) "Ocultar" else "Mostrar")
-          }
+          SensitiveToggleButton(
+            showSensitive = state.showSensitiveValues,
+            onToggleSensitive = onToggleSensitive,
+          )
         }
       }
 
@@ -170,6 +154,33 @@ fun MainScreen(
         }
       }
     }
+  }
+}
+
+@Composable
+internal fun SensitiveToggleButton(
+  showSensitive: Boolean,
+  onToggleSensitive: () -> Unit,
+) {
+  TextButton(
+    onClick = onToggleSensitive,
+    modifier = Modifier.testTag("toggle_sensitive_button"),
+  ) {
+    Icon(
+      imageVector = if (showSensitive) {
+        Icons.Rounded.VisibilityOff
+      } else {
+        Icons.Rounded.Visibility
+      },
+      contentDescription = if (showSensitive) {
+        "Ocultar valores e textos"
+      } else {
+        "Mostrar valores e textos"
+      },
+      modifier = Modifier.size(18.dp),
+    )
+    Spacer(modifier = Modifier.size(6.dp))
+    Text(if (showSensitive) "Ocultar" else "Mostrar")
   }
 }
 
@@ -467,9 +478,10 @@ private fun InfoRow(label: String, value: String) {
 }
 
 @Composable
-private fun CaptureItemCard(
+internal fun CaptureItemCard(
   record: NotificationRecordEntity,
   showSensitive: Boolean,
+  nota: String? = null,
 ) {
   Card(
     modifier = Modifier
@@ -496,7 +508,7 @@ private fun CaptureItemCard(
           text = if (showSensitive) {
             UiFormatters.formatarCentavos(record.valorCentavos, record.moeda, record.sinal)
           } else {
-            "R$ •••••"
+            UiFormatters.VALOR_OCULTO
           },
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.Bold,
@@ -551,6 +563,13 @@ private fun CaptureItemCard(
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
+      if (nota != null) {
+        Text(
+          text = nota,
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+      }
       Spacer(modifier = Modifier.height(1.dp))
     }
   }

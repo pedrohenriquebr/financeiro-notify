@@ -1,6 +1,4 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
-import java.time.LocalDate
-import java.time.ZoneId
 
 plugins {
   alias(libs.plugins.android.application)
@@ -21,13 +19,13 @@ android {
     minSdk = 26
     targetSdk = 36
     // Versionamento semântico major.minor.patch; versionCode sempre crescente.
-    versionCode = 2
-    versionName = "1.1.0"
+    versionCode = 3
+    versionName = "1.2.0"
 
     // Data do build exibida em Ajustes > Versão do app. O CI pode fixar via
     // variável BUILD_DATE; localmente usa a data atual em America/Sao_Paulo.
     val buildDate = System.getenv("BUILD_DATE")
-      ?: LocalDate.now(ZoneId.of("America/Sao_Paulo")).toString()
+      ?: java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString()
     buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -63,6 +61,9 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      // O APK publicado é o assembleDebug: não depurável, para que o ADB não dê acesso ao
+      // banco local. Assinatura e nome da variante não mudam.
+      isDebuggable = false
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")

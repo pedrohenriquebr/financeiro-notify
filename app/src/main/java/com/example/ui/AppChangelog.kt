@@ -15,6 +15,16 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.2.0",
+      data = "2026-12-28",
+      itens = listOf(
+        "Aba Movimentos: capturas do mês, com navegação entre meses",
+        "Totais do mês com o rótulo \"Prévia, não conciliado\"",
+        "Motivo visível nos itens que ficam fora da soma",
+        "APK publicado não é mais depurável",
+      ),
+    ),
+    Release(
       versao = "1.1.0",
       data = "2026-12-27",
       itens = listOf(

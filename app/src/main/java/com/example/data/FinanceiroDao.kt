@@ -32,6 +32,16 @@ interface FinanceiroDao {
   )
   fun observarUltimos50(): Flow<List<NotificationRecordEntity>>
 
+  /** Registros com quandoMs em [inicioMs, fimMs), sem limite de quantidade. */
+  @Query(
+    """
+    SELECT * FROM registros
+    WHERE quandoMs >= :inicioMs AND quandoMs < :fimMs
+    ORDER BY quandoMs DESC, criadoEmMs DESC
+    """
+  )
+  fun observarPorPeriodo(inicioMs: Long, fimMs: Long): Flow<List<NotificationRecordEntity>>
+
   @Query(
     """
     SELECT COUNT(*) FROM registros r
