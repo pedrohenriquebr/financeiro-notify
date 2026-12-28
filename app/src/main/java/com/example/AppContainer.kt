@@ -59,6 +59,7 @@ class AppContainer(context: Context) {
     dao = dao,
     decisoesRepository = decisoesRepository,
     configRepository = configRepository,
+    estadoRepository = estadoRepository,
     prefs = preferencesStore,
   )
 

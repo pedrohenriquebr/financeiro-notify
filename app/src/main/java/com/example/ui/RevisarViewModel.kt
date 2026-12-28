@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.ConfigCategoriaEntity
 import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
+import com.example.data.EstadoRepository
 import com.example.data.EventoDecisaoEntity
 import com.example.data.FinanceiroDao
 import com.example.data.NotificationRecordEntity
@@ -17,6 +18,7 @@ import com.example.domain.Pendencia
 import com.example.domain.Pendencias
 import com.example.domain.PeriodoMes
 import com.example.domain.ResumoMovimentos
+import com.example.domain.VinculoOficial
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -76,6 +78,7 @@ class RevisarViewModel(
   private val dao: FinanceiroDao,
   private val decisoesRepository: DecisoesRepository,
   private val configRepository: ConfigRepository,
+  private val estadoRepository: EstadoRepository,
   /** Após cada gravação de decisão; acerta o aviso que estiver na barra. */
   private val aoDecidir: suspend () -> Unit = {},
 ) : ViewModel() {
@@ -85,6 +88,8 @@ class RevisarViewModel(
     val vigentes: Map<String, EventoDecisaoEntity>,
     val categorias: List<ConfigCategoriaEntity>,
     val configImportada: Boolean,
+    /** Grupos que já têm transação oficial; não são pendência. */
+    val vinculados: Set<String>,
   )
 
   /** [foco]: grupo que deve ir para a tela assim que estiver na fila. */
@@ -96,8 +101,15 @@ class RevisarViewModel(
     decisoesRepository.observarDecisoesVigentes(),
     configRepository.observarCategorias(),
     configRepository.observarEstado(),
-  ) { registros, vigentes, categorias, estado ->
-    Dados(registros, vigentes, categorias, configImportada = estado != null)
+    estadoRepository.observarRetrato(),
+  ) { registros, vigentes, categorias, estado, retrato ->
+    Dados(
+      registros = registros,
+      vigentes = vigentes,
+      categorias = categorias,
+      configImportada = estado != null,
+      vinculados = VinculoOficial.gruposVinculados(registros, retrato),
+    )
   }
 
   private val ordem = MutableStateFlow(OrdemFila())
@@ -114,7 +126,7 @@ class RevisarViewModel(
    */
   val uiState: StateFlow<RevisarUiState> = combine(dados, ordem) { dados, ordem -> dados to ordem }
     .scan(RevisarUiState()) { anterior, (dados, ordem) ->
-      val pendencias = Pendencias.derivar(dados.registros, dados.vigentes)
+      val pendencias = Pendencias.derivar(dados.registros, dados.vigentes, dados.vinculados)
       val fila = Pendencias.ordenarFila(pendencias, ordem.adiados)
       val atual = fila.firstOrNull { it.grupoId == ordem.foco }
         ?: fila.firstOrNull { it.grupoId == anterior.atual?.grupoId }
@@ -237,6 +249,7 @@ class RevisarViewModel(
       registros = dados.registros.filter { it.chaveNotificacao == registro.chaveNotificacao },
       periodo = PeriodoMes(registro.quandoMs, registro.quandoMs + 1),
       decisoes = dados.vigentes,
+      vinculados = dados.vinculados,
     ).movimentos.first { it.registro.id == registroId }
     return DetalheUiState(
       carregando = false,
@@ -249,12 +262,19 @@ class RevisarViewModel(
     private val dao: FinanceiroDao,
     private val decisoesRepository: DecisoesRepository,
     private val configRepository: ConfigRepository,
+    private val estadoRepository: EstadoRepository,
     private val aoDecidir: suspend () -> Unit = {},
   ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
       if (modelClass.isAssignableFrom(RevisarViewModel::class.java)) {
-        return RevisarViewModel(dao, decisoesRepository, configRepository, aoDecidir) as T
+        return RevisarViewModel(
+          dao = dao,
+          decisoesRepository = decisoesRepository,
+          configRepository = configRepository,
+          estadoRepository = estadoRepository,
+          aoDecidir = aoDecidir,
+        ) as T
       }
       throw IllegalArgumentException("ViewModel desconhecido: ${modelClass.name}")
     }

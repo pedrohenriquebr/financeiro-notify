@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.domain.MotivoForaDaSoma
 import com.example.domain.Movimento
 import com.example.domain.ResumoMovimentos
 import com.example.ui.theme.AmberReview
@@ -299,6 +300,8 @@ private fun MesVazioCard() {
 }
 
 internal fun notaDoMovimento(movimento: Movimento): String? = when {
+  movimento.motivosForaDaSoma == listOf(MotivoForaDaSoma.JA_NO_EXTRATO) ->
+    "Já no extrato: não soma na prévia"
   !movimento.somado -> movimento.motivosForaDaSoma.joinToString(
     separator = "; ",
     prefix = "Fora da soma: ",

@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
             dao = app.container.dao,
             decisoesRepository = app.container.decisoesRepository,
             configRepository = app.container.configRepository,
+            estadoRepository = app.container.estadoRepository,
             aoDecidir = app.container.avisosCategorizar::atualizar,
           )
         )

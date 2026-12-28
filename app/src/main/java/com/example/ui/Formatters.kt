@@ -100,6 +100,7 @@ object UiFormatters {
       MotivoForaDaSoma.NATUREZA_NAO_SOMA -> "não é gasto nem receita"
       MotivoForaDaSoma.NATUREZA_INCOMPATIVEL ->
         "a classificação não combina com a direção do aviso; corrija"
+      MotivoForaDaSoma.JA_NO_EXTRATO -> "já no extrato"
     }
   }
 

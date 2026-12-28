@@ -13,12 +13,14 @@ import com.example.data.AppPreferencesStore
 import com.example.data.ConfigCategoriaEntity
 import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
+import com.example.data.EstadoRepository
 import com.example.data.EventoDecisaoEntity
 import com.example.data.FinanceiroDao
 import com.example.data.NotificationRecordEntity
 import com.example.domain.EscolhaCategoria
 import com.example.domain.GrupoAvisos
 import com.example.domain.NaturezaMovimento
+import com.example.domain.VinculoOficial
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -37,6 +39,7 @@ class AvisosCategorizar(
   private val dao: FinanceiroDao,
   private val decisoesRepository: DecisoesRepository,
   private val configRepository: ConfigRepository,
+  private val estadoRepository: EstadoRepository,
   private val prefs: AppPreferencesStore,
   private val sdkInt: Int = Build.VERSION.SDK_INT,
   private val horaProvider: () -> Int = { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) },
@@ -46,6 +49,8 @@ class AvisosCategorizar(
     val registros: List<NotificationRecordEntity>,
     val decisoes: Map<String, EventoDecisaoEntity>,
     val categorias: List<ConfigCategoriaEntity>,
+    /** Grupos que já têm transação oficial; não são pendência. */
+    val vinculados: Set<String>,
   )
 
   private val manager = context.getSystemService(NotificationManager::class.java)
@@ -69,12 +74,17 @@ class AvisosCategorizar(
     if (!RegrasAviso.elegivel(registro) || !permitidos()) return@emSerie
     val preferencias = prefs.getAvisosPrefs()
     val dados = carregar()
-    if (!RegrasAviso.deveAvisar(registro, dados.registros, dados.decisoes, preferencias.ligado)) {
-      return@emSerie
-    }
+    val avisar = RegrasAviso.deveAvisar(
+      registro = registro,
+      registros = dados.registros,
+      decisoes = dados.decisoes,
+      ligado = preferencias.ligado,
+      vinculados = dados.vinculados,
+    )
+    if (!avisar) return@emSerie
     val conteudo = RegrasAviso.paraCaptura(
       registro = registro,
-      pendentes = RegrasAviso.gastosPendentes(dados.registros, dados.decisoes),
+      pendentes = RegrasAviso.gastosPendentes(dados.registros, dados.decisoes, dados.vinculados),
       ativo = avisoAtivo(),
       sugestao = sugestao(registro, dados),
       ocultarValores = preferencias.ocultarValores,
@@ -83,8 +93,8 @@ class AvisosCategorizar(
   }
 
   /**
-   * Acerta o aviso que está na barra com as decisões e preferências atuais, sem som. Não cria
-   * aviso se não houver um.
+   * Acerta o aviso que está na barra com as decisões, o retrato e as preferências atuais, sem
+   * som. Não cria aviso se não houver um.
    */
   suspend fun atualizar() = emSerie { atualizarAtivo() }
 
@@ -123,10 +133,13 @@ class AvisosCategorizar(
     val ativo = avisoAtivo() ?: return
     val preferencias = prefs.getAvisosPrefs()
     val dados = carregar()
-    val pendentes = RegrasAviso.gastosPendentes(dados.registros, dados.decisoes)
+    val pendentes =
+      RegrasAviso.gastosPendentes(dados.registros, dados.decisoes, dados.vinculados)
     val registro = when (ativo) {
       is AvisoAtivo.Individual -> dados.registros.firstOrNull {
-        it.id == ativo.registroId && GrupoAvisos.grupoId(it) !in dados.decisoes
+        it.id == ativo.registroId &&
+          GrupoAvisos.grupoId(it) !in dados.decisoes &&
+          GrupoAvisos.grupoId(it) !in dados.vinculados
       }
       AvisoAtivo.Agrupado -> pendentes.firstOrNull()?.registro
     }
@@ -144,11 +157,16 @@ class AvisosCategorizar(
   private suspend fun emSerie(acao: suspend () -> Unit) =
     withContext(Dispatchers.IO) { mutex.withLock { acao() } }
 
-  private suspend fun carregar() = Dados(
-    registros = dao.observarPorPeriodo(inicioMs = 0L, fimMs = Long.MAX_VALUE).first(),
-    decisoes = decisoesRepository.observarDecisoesVigentes().first(),
-    categorias = configRepository.observarCategorias().first(),
-  )
+  private suspend fun carregar(): Dados {
+    val registros = dao.observarPorPeriodo(inicioMs = 0L, fimMs = Long.MAX_VALUE).first()
+    val retrato = estadoRepository.observarRetrato().first()
+    return Dados(
+      registros = registros,
+      decisoes = decisoesRepository.observarDecisoesVigentes().first(),
+      categorias = configRepository.observarCategorias().first(),
+      vinculados = VinculoOficial.gruposVinculados(registros, retrato),
+    )
+  }
 
   private fun sugestao(registro: NotificationRecordEntity, dados: Dados) =
     RegrasAviso.sugestao(registro, dados.categorias, dados.decisoes, dados.registros)

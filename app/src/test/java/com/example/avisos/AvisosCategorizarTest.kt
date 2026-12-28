@@ -16,6 +16,7 @@ import com.example.data.ConfigCategoriaEntity
 import com.example.data.ConfigEstadoEntity
 import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
+import com.example.data.EstadoRepository
 import com.example.data.EventoDecisaoEntity
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
@@ -76,6 +77,7 @@ class AvisosCategorizarTest {
       dao = db.financeiroDao(),
       decisoesRepository = decisoes,
       configRepository = ConfigRepository(db.configDao(), db.decisoesDao(), decisoes),
+      estadoRepository = EstadoRepository(db.estadoDao()),
       prefs = prefs,
       sdkInt = 36,
       horaProvider = { 12 },

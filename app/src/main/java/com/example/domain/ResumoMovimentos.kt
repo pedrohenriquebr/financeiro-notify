@@ -39,6 +39,9 @@ enum class MotivoForaDaSoma {
 
   /** Gasto em aviso de entrada, ou receita em aviso de saída: precisa ser corrigido. */
   NATUREZA_INCOMPATIVEL,
+
+  /** Há uma transação oficial para este movimento ([VinculoOficial]); ela conta no retrato. */
+  JA_NO_EXTRATO,
 }
 
 /** Captura do mês; [motivosForaDaSoma] vazio significa que entrou nos totais. */
@@ -63,7 +66,8 @@ data class Movimento(
 }
 
 /**
- * Prévia do mês a partir das notificações, sem conciliação com extrato.
+ * Prévia do mês a partir das notificações. O que já está no extrato oficial aparece na lista, mas
+ * não soma; os totais da prévia nunca são somados aos oficiais.
  * Valores em centavos; Kotlin puro, sem APIs do Android.
  *
  * Efeito da decisão vigente nos totais:
@@ -101,11 +105,13 @@ data class ResumoMovimentos(
      * repetições e não aparecem na lista nem nos totais.
      *
      * [decisoes] é o mapa de [DecisoesVigentes.derivar], por [GrupoAvisos.grupoId].
+     * [vinculados] são os grupos que já têm transação oficial ([VinculoOficial]).
      */
     fun calcular(
       registros: List<NotificationRecordEntity>,
       periodo: PeriodoMes,
       decisoes: Map<String, EventoDecisaoEntity> = emptyMap(),
+      vinculados: Set<String> = emptySet(),
     ): ResumoMovimentos {
       val repetidos = idsRepetidos(registros)
 
@@ -116,11 +122,15 @@ data class ResumoMovimentos(
             .thenByDescending { it.criadoEmMs }
         )
         .map { registro ->
-          val decisao = decisoes[GrupoAvisos.grupoId(registro)]
+          val grupoId = GrupoAvisos.grupoId(registro)
+          val decisao = decisoes[grupoId]
           val motivos = if (registro.id in repetidos) {
             listOf(MotivoForaDaSoma.AVISO_REPETIDO)
           } else {
-            motivosDoRegistro(registro) + listOfNotNull(motivoDaDecisao(registro, decisao))
+            motivosDoRegistro(registro) + listOfNotNull(
+              motivoDaDecisao(registro, decisao),
+              MotivoForaDaSoma.JA_NO_EXTRATO.takeIf { grupoId in vinculados },
+            )
           }
           Movimento(registro = registro, motivosForaDaSoma = motivos, decisao = decisao)
         }
