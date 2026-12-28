@@ -13,6 +13,7 @@ import com.example.parser.MotivoDescarte
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -34,7 +35,17 @@ data class AppPrefsSnapshot(
   val driveReconnectRequired: Boolean,
   val lastSyncSuccessAtMs: Long?,
   val lastSyncError: String?,
+  val ultimoEnvioEventosMs: Long?,
+  val ultimoErroEventos: String?,
   val avisos: AvisosPrefs,
+)
+
+/** Arquivo de eventos em envio, persistido para que a retomada repita o mesmo conteúdo. */
+@Serializable
+data class ReservaEnvioEventos(
+  val eventoIds: List<String>,
+  /** ID reservado no Drive; null quando é preciso reservar outro. */
+  val driveFileId: String?,
 )
 
 /** Preferências do aviso de categorizar. */
@@ -73,6 +84,8 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
       driveReconnectRequired = prefs[KEY_DRIVE_RECONNECT_REQUIRED] ?: false,
       lastSyncSuccessAtMs = prefs[KEY_LAST_SYNC_SUCCESS_AT],
       lastSyncError = prefs[KEY_LAST_SYNC_ERROR],
+      ultimoEnvioEventosMs = prefs[KEY_EVENTOS_ULTIMO_ENVIO],
+      ultimoErroEventos = prefs[KEY_EVENTOS_ULTIMO_ERRO],
       avisos = lerAvisos(prefs),
     )
   }
@@ -202,6 +215,35 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     }
   }
 
+  suspend fun getReservaEventos(): ReservaEnvioEventos? {
+    val raw = dataStore.data.first()[KEY_EVENTOS_RESERVA] ?: return null
+    return runCatching { json.decodeFromString<ReservaEnvioEventos>(raw) }.getOrNull()
+  }
+
+  suspend fun setReservaEventos(reserva: ReservaEnvioEventos?) {
+    dataStore.edit { prefs ->
+      if (reserva != null) {
+        prefs[KEY_EVENTOS_RESERVA] = json.encodeToString(reserva)
+      } else {
+        prefs.remove(KEY_EVENTOS_RESERVA)
+      }
+    }
+  }
+
+  /** Conclui a reserva atual e limpa o erro dos eventos; não altera o último envio dos lotes. */
+  suspend fun setEventosEnviados(timestampMs: Long) {
+    dataStore.edit { prefs ->
+      prefs[KEY_EVENTOS_ULTIMO_ENVIO] = timestampMs
+      prefs.remove(KEY_EVENTOS_ULTIMO_ERRO)
+      prefs.remove(KEY_EVENTOS_RESERVA)
+      prefs[KEY_DRIVE_RECONNECT_REQUIRED] = false
+    }
+  }
+
+  suspend fun setEventosErro(message: String) {
+    dataStore.edit { prefs -> prefs[KEY_EVENTOS_ULTIMO_ERRO] = message }
+  }
+
   /** UUID aleatório desta instalação, gerado uma única vez; o edit do DataStore é atômico. */
   suspend fun obterOuCriarDispositivoId(): String {
     val prefs = dataStore.edit { prefs ->
@@ -243,6 +285,9 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     private val KEY_DRIVE_RECONNECT_REQUIRED = booleanPreferencesKey("drive_reconnect_required")
     private val KEY_LAST_SYNC_SUCCESS_AT = longPreferencesKey("last_sync_success_at_ms")
     private val KEY_LAST_SYNC_ERROR = stringPreferencesKey("last_sync_error")
+    private val KEY_EVENTOS_RESERVA = stringPreferencesKey("eventos_reserva_envio_json")
+    private val KEY_EVENTOS_ULTIMO_ENVIO = longPreferencesKey("eventos_ultimo_envio_ms")
+    private val KEY_EVENTOS_ULTIMO_ERRO = stringPreferencesKey("eventos_ultimo_erro")
     private val KEY_DISPOSITIVO_ID = stringPreferencesKey("dispositivo_id")
     private val KEY_AVISOS_LIGADO = booleanPreferencesKey("avisos_categorizar_ligado")
     private val KEY_AVISOS_OCULTAR_VALORES = booleanPreferencesKey("avisos_ocultar_valores")

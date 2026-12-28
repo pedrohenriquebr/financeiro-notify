@@ -126,6 +126,47 @@ Exemplo **FICTÍCIO**:
 - `valorCentavos` é sempre inteiro positivo em centavos ou `null`; a direção vem em `sinal` (`-1`, `1` ou `null`).
 - Campos nulos (incluindo `moeda` quando desconhecida) são sempre escritos explicitamente.
 
+### Contrato Eventos v1 (decisões do usuário)
+
+As decisões tomadas em Revisar ou pelo aviso vão para a **mesma pasta**, em arquivos imutáveis. O consumidor deve separar os dois tipos pelo prefixo do nome:
+
+| Prefixo | Conteúdo | Nome |
+|---|---|---|
+| `notificacoes-v1-` | Lote de capturas | `notificacoes-v1-AAAAMMDDTHHMMSSZ-<loteId>.json` |
+| `eventos-decisao-v1-` | Eventos de decisão | `eventos-decisao-v1-<arquivoId>.json` |
+
+Exemplo **FICTÍCIO**:
+```json
+{
+  "schemaVersion": 1,
+  "arquivoId": "<sha256>",
+  "dispositivoId": "00000000-0000-4000-8000-00000000000d",
+  "geradoEm": "2030-01-15T13:05:00.123Z",
+  "eventos": [
+    {
+      "eventoId": "00000000-0000-4000-8000-000000000001",
+      "sequencia": 1,
+      "criadoEm": "2030-01-15T13:05:00.123Z",
+      "tipo": "ignorado",
+      "registroId": "<sha256>",
+      "grupoId": "<id do grupo de avisos>",
+      "chaveNotificacao": "<sha256 de sbn.key>",
+      "natureza": null,
+      "categoriaId": null,
+      "categoriaNome": null,
+      "configVersao": null,
+      "nota": null
+    }
+  ]
+}
+```
+
+- `arquivoId` é o SHA-256 dos `eventoId` em ordem de `sequencia`, separados por `\n`. O mesmo conjunto de eventos gera sempre o mesmo arquivo.
+- `geradoEm` é o instante do evento mais recente do arquivo, não o do envio.
+- Cada arquivo tem no máximo 200 eventos de um único `dispositivoId`, em ordem de `sequencia`.
+- **Deduplicar por `eventoId`**: um reenvio pode repetir eventos.
+- No app, "Enviado" significa apenas que o arquivo chegou ao Drive.
+
 ## 6. Como adicionar um novo caso de teste (anonimizado)
 
 1. Pegue uma notificação real e **substitua** nomes, estabelecimentos, números de cartão (`0000`), CPFs e valores por dados fictícios.

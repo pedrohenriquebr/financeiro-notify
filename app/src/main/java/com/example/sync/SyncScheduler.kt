@@ -18,6 +18,9 @@ import java.util.concurrent.TimeUnit
  * - Captura -> trabalho único com atraso ~1 min e política KEEP.
  * - Periódico a cada 6 horas como rede de segurança.
  * - "Sincronizar agora" -> mesmo nome sob demanda, REPLACE e sem atraso.
+ *
+ * Os eventos de decisão seguem as mesmas regras em trabalhos com nomes próprios, para que a
+ * espera ou a falha de um envio não atrase o outro.
  */
 class SyncScheduler(private val context: Context) {
 
@@ -38,6 +41,16 @@ class SyncScheduler(private val context: Context) {
     workManager.enqueueUniqueWork(UNIQUE_ONE_TIME_WORK, ExistingWorkPolicy.KEEP, request)
   }
 
+  fun enqueueAfterDecision() {
+    val request = OneTimeWorkRequestBuilder<EventosSyncWorker>()
+      .setConstraints(networkConstraints)
+      .setInitialDelay(1, TimeUnit.MINUTES)
+      .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+      .build()
+    workManager.enqueueUniqueWork(UNIQUE_ONE_TIME_EVENTOS_WORK, ExistingWorkPolicy.KEEP, request)
+  }
+
+  /** Envia agora os lotes de captura e os eventos de decisão. */
   fun enqueueSyncNow() {
     val input = Data.Builder()
       .putBoolean(SyncWorker.KEY_RETRY_ERROR_BATCHES, true)
@@ -48,6 +61,16 @@ class SyncScheduler(private val context: Context) {
       .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
       .build()
     workManager.enqueueUniqueWork(UNIQUE_ONE_TIME_WORK, ExistingWorkPolicy.REPLACE, request)
+
+    val eventosRequest = OneTimeWorkRequestBuilder<EventosSyncWorker>()
+      .setConstraints(networkConstraints)
+      .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+      .build()
+    workManager.enqueueUniqueWork(
+      UNIQUE_ONE_TIME_EVENTOS_WORK,
+      ExistingWorkPolicy.REPLACE,
+      eventosRequest,
+    )
   }
 
   fun ensurePeriodicSafetyNet() {
@@ -60,10 +83,22 @@ class SyncScheduler(private val context: Context) {
       ExistingPeriodicWorkPolicy.KEEP,
       request,
     )
+
+    val eventosRequest = PeriodicWorkRequestBuilder<EventosSyncWorker>(6, TimeUnit.HOURS)
+      .setConstraints(networkConstraints)
+      .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES)
+      .build()
+    workManager.enqueueUniquePeriodicWork(
+      UNIQUE_PERIODIC_EVENTOS_WORK,
+      ExistingPeriodicWorkPolicy.KEEP,
+      eventosRequest,
+    )
   }
 
   companion object {
     const val UNIQUE_ONE_TIME_WORK = "financeiro_sync_once"
     const val UNIQUE_PERIODIC_WORK = "financeiro_sync_periodic"
+    const val UNIQUE_ONE_TIME_EVENTOS_WORK = "financeiro_eventos_once"
+    const val UNIQUE_PERIODIC_EVENTOS_WORK = "financeiro_eventos_periodic"
   }
 }

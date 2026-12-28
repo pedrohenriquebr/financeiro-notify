@@ -66,7 +66,33 @@ interface DecisoesDao {
   fun observarRegistrosComDecisao(): Flow<List<NotificationRecordEntity>>
 
   /**
-   * ÚNICA atualização permitida em eventos existentes, reservada para o envio (etapa 5a):
+   * Próximos eventos a enviar, em ordem de sequência. Só de um dispositivoId por vez, porque o
+   * arquivo de eventos pertence a um único dispositivo.
+   */
+  @Query(
+    """
+    SELECT * FROM eventos_decisao
+    WHERE statusEnvio = 'pendente'
+      AND dispositivoId = (
+        SELECT dispositivoId FROM eventos_decisao
+        WHERE statusEnvio = 'pendente'
+        ORDER BY criadoEmMs ASC, sequencia ASC
+        LIMIT 1
+      )
+    ORDER BY sequencia ASC
+    LIMIT :limite
+    """
+  )
+  suspend fun listarPendentesEnvio(limite: Int): List<EventoDecisaoEntity>
+
+  @Query("SELECT * FROM eventos_decisao WHERE eventoId IN (:eventoIds) ORDER BY sequencia ASC")
+  suspend fun listarEventosPorIds(eventoIds: List<String>): List<EventoDecisaoEntity>
+
+  @Query("SELECT COUNT(*) FROM eventos_decisao WHERE statusEnvio = :statusEnvio")
+  fun observarContagemPorStatus(statusEnvio: String): Flow<Int>
+
+  /**
+   * ÚNICA atualização permitida em eventos existentes, reservada para o envio ao Drive:
    * altera apenas statusEnvio/enviadoEmMs, nunca o conteúdo da decisão.
    */
   @Query(

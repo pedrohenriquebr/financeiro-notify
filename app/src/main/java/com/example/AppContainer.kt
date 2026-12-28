@@ -11,6 +11,7 @@ import com.example.data.DecisoesRepository
 import com.example.data.FinanceiroDao
 import com.example.sync.DriveApiClient
 import com.example.sync.DriveAuthManager
+import com.example.sync.EventosSyncEngine
 import com.example.sync.SyncEngine
 import com.example.sync.SyncScheduler
 
@@ -30,6 +31,7 @@ class AppContainer(context: Context) {
   val decisoesRepository: DecisoesRepository = DecisoesRepository(
     dao = database.decisoesDao(),
     prefs = preferencesStore,
+    aoGravarEvento = { syncScheduler.enqueueAfterDecision() },
   )
 
   val configRepository: ConfigRepository = ConfigRepository(
@@ -63,5 +65,13 @@ class AppContainer(context: Context) {
     prefs = preferencesStore,
     tokenProvider = driveAuthManager,
     driveApi = driveApiClient,
+  )
+
+  val eventosSyncEngine: EventosSyncEngine = EventosSyncEngine(
+    dao = database.decisoesDao(),
+    prefs = preferencesStore,
+    tokenProvider = driveAuthManager,
+    driveApi = driveApiClient,
+    garantirPasta = { token -> syncEngine.ensureFolder(token) },
   )
 }
