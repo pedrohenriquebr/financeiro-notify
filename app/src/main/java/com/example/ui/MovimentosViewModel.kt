@@ -3,15 +3,19 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
+import com.example.data.EstadoRepository
 import com.example.data.FinanceiroDao
 import com.example.domain.PeriodoMes
 import com.example.domain.ResumoMovimentos
+import com.example.domain.ResumoOficial
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -27,13 +31,38 @@ data class MovimentosUiState(
   val resumo: ResumoMovimentos? = null,
 )
 
-/** Aba Movimentos: somente leitura sobre as capturas locais e as decisões vigentes. */
+/** O que a aba Movimentos mostra. As duas fontes nunca aparecem juntas nem são somadas. */
+enum class FonteMovimentos {
+  /** Capturas de notificações, sem conciliação. */
+  PREVIAS,
+
+  /** Transações do retrato importado do desktop. */
+  OFICIAIS,
+}
+
+data class OficiaisUiState(
+  val mes: YearMonth,
+  val podeAvancar: Boolean = false,
+  val carregando: Boolean = true,
+  /** null depois de carregar = nenhum retrato importado. */
+  val resumo: ResumoOficial? = null,
+)
+
+/**
+ * Aba Movimentos, somente leitura: prévias (capturas locais e decisões vigentes) e oficiais
+ * (retrato do desktop) em estados separados, que só compartilham o mês escolhido.
+ */
 class MovimentosViewModel(
   private val dao: FinanceiroDao,
   private val decisoesRepository: DecisoesRepository,
+  private val estadoRepository: EstadoRepository,
+  private val configRepository: ConfigRepository,
 ) : ViewModel() {
 
   private val mesFlow = MutableStateFlow(YearMonth.now())
+
+  private val fonteFlow = MutableStateFlow(FonteMovimentos.PREVIAS)
+  val fonte: StateFlow<FonteMovimentos> = fonteFlow.asStateFlow()
 
   @OptIn(ExperimentalCoroutinesApi::class)
   val uiState: StateFlow<MovimentosUiState> = mesFlow
@@ -58,6 +87,34 @@ class MovimentosViewModel(
       initialValue = MovimentosUiState(mes = mesFlow.value),
     )
 
+  @OptIn(ExperimentalCoroutinesApi::class)
+  val oficiaisState: StateFlow<OficiaisUiState> = mesFlow
+    .flatMapLatest { mes ->
+      val inicial = OficiaisUiState(mes = mes, podeAvancar = mes < YearMonth.now())
+      combine(
+        estadoRepository.observarMes(mes),
+        configRepository.observarCategorias(),
+      ) { retrato, categorias ->
+        inicial.copy(
+          carregando = false,
+          resumo = retrato?.let {
+            ResumoOficial.calcular(it.transacoes, it.contas, categorias)
+          },
+        )
+      }
+        .onStart { emit(inicial) }
+    }
+    .flowOn(Dispatchers.Default)
+    .stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5_000),
+      initialValue = OficiaisUiState(mes = mesFlow.value),
+    )
+
+  fun escolherFonte(fonte: FonteMovimentos) {
+    fonteFlow.value = fonte
+  }
+
   fun mesAnterior() {
     mesFlow.value = mesFlow.value.minusMonths(1)
   }
@@ -71,11 +128,18 @@ class MovimentosViewModel(
   class Factory(
     private val dao: FinanceiroDao,
     private val decisoesRepository: DecisoesRepository,
+    private val estadoRepository: EstadoRepository,
+    private val configRepository: ConfigRepository,
   ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
       if (modelClass.isAssignableFrom(MovimentosViewModel::class.java)) {
-        return MovimentosViewModel(dao, decisoesRepository) as T
+        return MovimentosViewModel(
+          dao = dao,
+          decisoesRepository = decisoesRepository,
+          estadoRepository = estadoRepository,
+          configRepository = configRepository,
+        ) as T
       }
       throw IllegalArgumentException("ViewModel desconhecido: ${modelClass.name}")
     }

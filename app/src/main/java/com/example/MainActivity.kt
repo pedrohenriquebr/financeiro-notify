@@ -115,6 +115,8 @@ class MainActivity : ComponentActivity() {
           factory = MovimentosViewModel.Factory(
             dao = app.container.dao,
             decisoesRepository = app.container.decisoesRepository,
+            estadoRepository = app.container.estadoRepository,
+            configRepository = app.container.configRepository,
           )
         )
         val revisarVm: RevisarViewModel = viewModel(
@@ -202,6 +204,14 @@ private fun FinanceiroRootScreen(
     contract = ActivityResultContracts.OpenDocument()
   ) { uri ->
     if (uri != null) viewModel.prepararImportacaoConfig(uri)
+  }
+
+  val estadoState by viewModel.estadoState.collectAsStateWithLifecycle()
+  val saldos by viewModel.saldosState.collectAsStateWithLifecycle()
+  val estadoLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument()
+  ) { uri ->
+    if (uri != null) viewModel.prepararImportacaoEstado(uri)
   }
 
   LaunchedEffect(Unit) {
@@ -385,13 +395,19 @@ private fun FinanceiroRootScreen(
             onSyncNow = viewModel::syncNow,
             onReconnectDrive = viewModel::connectOrReconnectDrive,
             onToggleSensitive = viewModel::toggleSensitiveVisibility,
+            saldos = saldos,
           )
 
           AppTab.MOVIMENTOS -> {
             val movimentosState by movimentosViewModel.uiState.collectAsStateWithLifecycle()
+            val oficiaisState by movimentosViewModel.oficiaisState.collectAsStateWithLifecycle()
+            val fonte by movimentosViewModel.fonte.collectAsStateWithLifecycle()
             MovimentosScreen(
               state = movimentosState,
+              fonte = fonte,
+              oficiais = oficiaisState,
               showSensitive = state.showSensitiveValues,
+              onEscolherFonte = movimentosViewModel::escolherFonte,
               onMesAnterior = movimentosViewModel::mesAnterior,
               onProximoMes = movimentosViewModel::proximoMes,
               onToggleSensitive = viewModel::toggleSensitiveVisibility,
@@ -422,6 +438,16 @@ private fun FinanceiroRootScreen(
             },
             onConfirmImportConfig = viewModel::confirmarImportacaoConfig,
             onCancelImportConfig = viewModel::cancelarImportacaoConfig,
+            estadoState = estadoState,
+            onImportEstado = {
+              runCatching {
+                estadoLauncher.launch(arrayOf("application/json", "*/*"))
+              }.onFailure {
+                Toast.makeText(context, "Nenhum seletor de arquivos disponível.", Toast.LENGTH_SHORT).show()
+              }
+            },
+            onConfirmImportEstado = viewModel::confirmarImportacaoEstado,
+            onCancelImportEstado = viewModel::cancelarImportacaoEstado,
             onConnectDrive = viewModel::connectOrReconnectDrive,
             onCreateNewFolder = viewModel::createNewDriveFolder,
             onTestConnection = viewModel::testDriveConnection,

@@ -16,14 +16,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     ConfigOrcamentoEntity::class,
     ConfigMetaEntity::class,
     ConfigEstadoEntity::class,
+    EstadoContaEntity::class,
+    EstadoTransacaoEntity::class,
+    EstadoMetaEntity::class,
   ],
-  version = 3,
+  version = 4,
   exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
   abstract fun financeiroDao(): FinanceiroDao
   abstract fun decisoesDao(): DecisoesDao
   abstract fun configDao(): ConfigDao
+  abstract fun estadoDao(): EstadoDao
 
   companion object {
     const val DB_NAME = "financeiro_notificacoes.db"
@@ -127,13 +131,68 @@ abstract class AppDatabase : RoomDatabase() {
       }
     }
 
+    /**
+     * v3 -> v4: só adiciona as tabelas estado_* do retrato oficial do desktop, vazias.
+     * O SQL precisa corresponder às entidades de EstadoEntities.kt.
+     */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `estado_contas` (
+            `id` TEXT NOT NULL,
+            `apelido` TEXT NOT NULL,
+            `banco` TEXT,
+            `saldoCentavos` INTEGER NOT NULL,
+            `conciliadoAte` TEXT,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `estado_transacoes` (
+            `id` TEXT NOT NULL,
+            `data` TEXT NOT NULL,
+            `valorCentavos` INTEGER NOT NULL,
+            `descricao` TEXT NOT NULL,
+            `categoriaId` TEXT,
+            `contaId` TEXT,
+            `transferencia` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL(
+          "CREATE INDEX IF NOT EXISTS `index_estado_transacoes_data` " +
+            "ON `estado_transacoes` (`data`)"
+        )
+        db.execSQL(
+          "CREATE INDEX IF NOT EXISTS `index_estado_transacoes_contaId` " +
+            "ON `estado_transacoes` (`contaId`)"
+        )
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `estado_meta` (
+            `id` INTEGER NOT NULL,
+            `estadoVersao` INTEGER NOT NULL,
+            `geradoEm` TEXT NOT NULL,
+            `conciliadoAte` TEXT,
+            `importadoEmMs` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+      }
+    }
+
     fun criar(context: Context): AppDatabase {
       return Room.databaseBuilder(
         context.applicationContext,
         AppDatabase::class.java,
         DB_NAME,
       )
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
         .build()
     }
   }

@@ -12,10 +12,15 @@ import com.example.data.AvisosPrefs
 import com.example.data.ConfigEstadoEntity
 import com.example.data.ConfigMobileV1
 import com.example.data.ConfigRecusadaException
+import com.example.data.EstadoMetaEntity
+import com.example.data.EstadoMobileV1
+import com.example.data.EstadoRecusadoException
 import com.example.data.EventoDecisaoEntity
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
 import com.example.domain.ResumoImportacao
+import com.example.domain.ResumoImportacaoEstado
+import com.example.domain.SaldosOficiais
 import com.example.sync.InteractiveAuthResult
 import com.example.sync.SyncRunResult
 import kotlinx.coroutines.CancellationException
@@ -79,6 +84,16 @@ data class ConfigUiState(
   val ocupado: Boolean = false,
   /** Preenchido enquanto aguarda Confirmar ou Cancelar. */
   val resumo: ResumoImportacao? = null,
+  val erro: String? = null,
+)
+
+/** Seção "Estado do desktop" em Ajustes. */
+data class EstadoUiState(
+  /** Retrato em uso; null antes da primeira importação. */
+  val atual: EstadoMetaEntity? = null,
+  val ocupado: Boolean = false,
+  /** Preenchido enquanto aguarda Confirmar ou Cancelar. */
+  val resumo: ResumoImportacaoEstado? = null,
   val erro: String? = null,
 )
 
@@ -258,6 +273,72 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
   fun cancelarImportacaoConfig() {
     configPendente = null
     importacaoFlow.value = ConfigUiState()
+  }
+
+  /** Retrato já validado, à espera da confirmação. */
+  private var estadoPendente: EstadoMobileV1? = null
+  private val importacaoEstadoFlow = MutableStateFlow(EstadoUiState())
+
+  val estadoState: StateFlow<EstadoUiState> = combine(
+    container.estadoRepository.observarMeta(),
+    importacaoEstadoFlow,
+  ) { atual, importacao ->
+    importacao.copy(atual = atual)
+  }.stateIn(
+    scope = viewModelScope,
+    started = SharingStarted.WhileSubscribed(5_000),
+    initialValue = EstadoUiState(),
+  )
+
+  /** null sem retrato importado. */
+  val saldosState: StateFlow<SaldosOficiais?> = container.estadoRepository.observarSaldos().stateIn(
+    scope = viewModelScope,
+    started = SharingStarted.WhileSubscribed(5_000),
+    initialValue = null,
+  )
+
+  /** Lê e valida o arquivo escolhido; só prepara o resumo, sem gravar. */
+  fun prepararImportacaoEstado(uri: Uri) {
+    if (importacaoEstadoFlow.value.ocupado) return
+    estadoPendente = null
+    importacaoEstadoFlow.value = EstadoUiState(ocupado = true)
+    viewModelScope.launch {
+      importacaoEstadoFlow.value = try {
+        val previa = container.estadoImportador.preparar(uri)
+        estadoPendente = previa.estado
+        EstadoUiState(resumo = previa.resumo)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: EstadoRecusadoException) {
+        EstadoUiState(erro = e.message)
+      } catch (e: Exception) {
+        EstadoUiState(erro = "Não foi possível preparar a importação. Nada foi alterado.")
+      }
+    }
+  }
+
+  fun confirmarImportacaoEstado() {
+    val estado = estadoPendente ?: return
+    estadoPendente = null
+    importacaoEstadoFlow.value = EstadoUiState(ocupado = true)
+    viewModelScope.launch {
+      importacaoEstadoFlow.value = try {
+        container.estadoRepository.importar(estado)
+        emitMessage("Retrato versão ${estado.estadoVersao} importado.")
+        EstadoUiState()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: EstadoRecusadoException) {
+        EstadoUiState(erro = e.message)
+      } catch (e: Exception) {
+        EstadoUiState(erro = "Falha ao gravar. O retrato anterior foi mantido.")
+      }
+    }
+  }
+
+  fun cancelarImportacaoEstado() {
+    estadoPendente = null
+    importacaoEstadoFlow.value = EstadoUiState()
   }
 
   fun updatePermissionState(granted: Boolean) {

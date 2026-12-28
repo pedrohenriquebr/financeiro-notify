@@ -8,6 +8,8 @@ import com.example.data.CaptureRepository
 import com.example.data.ConfigImportador
 import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
+import com.example.data.EstadoImportador
+import com.example.data.EstadoRepository
 import com.example.data.FinanceiroDao
 import com.example.sync.DriveApiClient
 import com.example.sync.DriveAuthManager
@@ -43,6 +45,13 @@ class AppContainer(context: Context) {
   val configImportador: ConfigImportador = ConfigImportador(
     contentResolver = appContext.contentResolver,
     repository = configRepository,
+  )
+
+  val estadoRepository: EstadoRepository = EstadoRepository(dao = database.estadoDao())
+
+  val estadoImportador: EstadoImportador = EstadoImportador(
+    contentResolver = appContext.contentResolver,
+    repository = estadoRepository,
   )
 
   val avisosCategorizar: AvisosCategorizar = AvisosCategorizar(

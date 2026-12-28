@@ -63,6 +63,10 @@ fun SettingsScreen(
   onImportConfig: () -> Unit,
   onConfirmImportConfig: () -> Unit,
   onCancelImportConfig: () -> Unit,
+  estadoState: EstadoUiState,
+  onImportEstado: () -> Unit,
+  onConfirmImportEstado: () -> Unit,
+  onCancelImportEstado: () -> Unit,
   onConnectDrive: () -> Unit,
   onCreateNewFolder: () -> Unit,
   onTestConnection: () -> Unit,
@@ -118,6 +122,10 @@ fun SettingsScreen(
 
       item(key = "config_section") {
         ConfigDesktopCard(state = configState, onImport = onImportConfig)
+      }
+
+      item(key = "estado_section") {
+        EstadoDesktopCard(state = estadoState, onImport = onImportEstado)
       }
 
       item(key = "apps_section") {
@@ -202,6 +210,14 @@ fun SettingsScreen(
       resumo = resumo,
       onConfirm = onConfirmImportConfig,
       onCancel = onCancelImportConfig,
+    )
+  }
+
+  estadoState.resumo?.let { resumo ->
+    ConfirmarEstadoDialog(
+      resumo = resumo,
+      onConfirm = onConfirmImportEstado,
+      onCancel = onCancelImportEstado,
     )
   }
 

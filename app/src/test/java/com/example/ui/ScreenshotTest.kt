@@ -4,12 +4,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.example.data.ConfigCategoriaEntity
+import com.example.data.EstadoContaEntity
+import com.example.data.EstadoTransacaoEntity
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
 import com.example.domain.EscolhaCategoria
 import com.example.domain.Pendencias
 import com.example.domain.PeriodoMes
 import com.example.domain.ResumoMovimentos
+import com.example.domain.ResumoOficial
+import com.example.domain.SaldosOficiais
 import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -95,6 +99,10 @@ class ScreenshotTest {
             onImportConfig = {},
             onConfirmImportConfig = {},
             onCancelImportConfig = {},
+            estadoState = EstadoUiState(),
+            onImportEstado = {},
+            onConfirmImportEstado = {},
+            onCancelImportEstado = {},
             onConnectDrive = {},
             onCreateNewFolder = {},
             onTestConnection = {},
@@ -147,7 +155,10 @@ class ScreenshotTest {
               mes = mes,
               resumo = ResumoMovimentos.calcular(registros, periodo),
             ),
+            fonte = FonteMovimentos.PREVIAS,
+            oficiais = OficiaisUiState(mes = mes),
             showSensitive = showSensitive,
+            onEscolherFonte = {},
             onMesAnterior = {},
             onProximoMes = {},
             onToggleSensitive = {},
@@ -158,6 +169,73 @@ class ScreenshotTest {
     }
     composeRule.onRoot().captureRoboImage("../docs/screenshots/$arquivo")
   }
+
+  @Test
+  fun principalComSaldos() {
+    composeRule.setContent {
+      MyApplicationTheme {
+        Surface {
+          MainScreen(
+            state = estadoConectado(),
+            onOpenNotificationSettings = {},
+            onReconnectService = {},
+            onSyncNow = {},
+            onReconnectDrive = {},
+            onToggleSensitive = {},
+            saldos = SaldosOficiais(conciliadoAte = null, contas = contasFicticias),
+          )
+        }
+      }
+    }
+    composeRule.onRoot().captureRoboImage("../docs/screenshots/principal-saldos.png")
+  }
+
+  @Test
+  fun movimentosOficiais() {
+    val transacoes = listOf(
+      EstadoTransacaoEntity("tx-10", "2026-12-20", -2_590L, "Café fictício", "cafe", "conta-1", false),
+      EstadoTransacaoEntity("tx-11", "2026-12-20", 50_000L, "Transferência fictícia", null, "conta-2", true),
+    )
+    val categorias = listOf(
+      ConfigCategoriaEntity("cafe", "Café", null, "despesa", "variavel", false),
+    )
+    capturarOficiais(
+      resumo = ResumoOficial.calcular(transacoes, contasFicticias, categorias),
+      arquivo = "movimentos-oficiais.png",
+    )
+  }
+
+  @Test
+  fun movimentosOficiaisSemRetrato() {
+    capturarOficiais(resumo = null, arquivo = "movimentos-oficiais-sem-retrato.png")
+  }
+
+  private fun capturarOficiais(resumo: ResumoOficial?, arquivo: String) {
+    val mes = YearMonth.of(2026, 12)
+    composeRule.setContent {
+      MyApplicationTheme {
+        Surface {
+          MovimentosScreen(
+            state = MovimentosUiState(mes = mes),
+            fonte = FonteMovimentos.OFICIAIS,
+            oficiais = OficiaisUiState(mes = mes, carregando = false, resumo = resumo),
+            showSensitive = true,
+            onEscolherFonte = {},
+            onMesAnterior = {},
+            onProximoMes = {},
+            onToggleSensitive = {},
+            onAbrirDetalhe = {},
+          )
+        }
+      }
+    }
+    composeRule.onRoot().captureRoboImage("../docs/screenshots/$arquivo")
+  }
+
+  private val contasFicticias = listOf(
+    EstadoContaEntity("conta-1", "Conta fictícia", "Banco Fictício", 100_000L, "2026-12-21"),
+    EstadoContaEntity("conta-2", "Outra fictícia", "Banco Fictício", -5_000L, null),
+  )
 
   @Test
   fun revisarComSugestao() {
