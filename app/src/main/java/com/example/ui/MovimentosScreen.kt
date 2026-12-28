@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,12 +34,15 @@ import com.example.domain.Movimento
 import com.example.domain.ResumoMovimentos
 import com.example.ui.theme.AmberReview
 import com.example.ui.theme.AmberReviewContainer
-import kotlin.math.abs
+import java.time.YearMonth
 
 @Composable
 fun MovimentosScreen(
   state: MovimentosUiState,
+  fonte: FonteMovimentos,
+  oficiais: OficiaisUiState,
   showSensitive: Boolean,
+  onEscolherFonte: (FonteMovimentos) -> Unit,
   onMesAnterior: () -> Unit,
   onProximoMes: () -> Unit,
   onToggleSensitive: () -> Unit,
@@ -56,12 +60,27 @@ fun MovimentosScreen(
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      item(key = "fonte") {
+        SeletorDeFonte(fonte = fonte, onEscolherFonte = onEscolherFonte)
+      }
+
       item(key = "mes") {
+        val oficial = fonte == FonteMovimentos.OFICIAIS
         SeletorDeMes(
-          state = state,
+          mes = if (oficial) oficiais.mes else state.mes,
+          podeAvancar = if (oficial) oficiais.podeAvancar else state.podeAvancar,
           onMesAnterior = onMesAnterior,
           onProximoMes = onProximoMes,
         )
+      }
+
+      if (fonte == FonteMovimentos.OFICIAIS) {
+        movimentosOficiais(
+          state = oficiais,
+          showSensitive = showSensitive,
+          onToggleSensitive = onToggleSensitive,
+        )
+        return@LazyColumn
       }
 
       val resumo = state.resumo
@@ -113,8 +132,41 @@ fun MovimentosScreen(
 }
 
 @Composable
+private fun SeletorDeFonte(
+  fonte: FonteMovimentos,
+  onEscolherFonte: (FonteMovimentos) -> Unit,
+) {
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      FilterChip(
+        selected = fonte == FonteMovimentos.PREVIAS,
+        onClick = { onEscolherFonte(FonteMovimentos.PREVIAS) },
+        label = { Text("Prévias") },
+        modifier = Modifier.testTag("fonte_previas_chip"),
+      )
+      FilterChip(
+        selected = fonte == FonteMovimentos.OFICIAIS,
+        onClick = { onEscolherFonte(FonteMovimentos.OFICIAIS) },
+        label = { Text("Oficiais") },
+        modifier = Modifier.testTag("fonte_oficiais_chip"),
+      )
+    }
+    Text(
+      text = when (fonte) {
+        FonteMovimentos.PREVIAS -> "Prévia — capturas"
+        FonteMovimentos.OFICIAIS -> "Oficial — retrato do desktop"
+      },
+      style = MaterialTheme.typography.titleSmall,
+      fontWeight = FontWeight.SemiBold,
+      modifier = Modifier.testTag("fonte_rotulo"),
+    )
+  }
+}
+
+@Composable
 private fun SeletorDeMes(
-  state: MovimentosUiState,
+  mes: YearMonth,
+  podeAvancar: Boolean,
   onMesAnterior: () -> Unit,
   onProximoMes: () -> Unit,
 ) {
@@ -129,7 +181,7 @@ private fun SeletorDeMes(
       Icon(Icons.Rounded.ChevronLeft, contentDescription = "Mês anterior")
     }
     Text(
-      text = UiFormatters.formatarMes(state.mes),
+      text = UiFormatters.formatarMes(mes),
       style = MaterialTheme.typography.titleMedium,
       fontWeight = FontWeight.SemiBold,
       textAlign = TextAlign.Center,
@@ -139,7 +191,7 @@ private fun SeletorDeMes(
     )
     IconButton(
       onClick = onProximoMes,
-      enabled = state.podeAvancar,
+      enabled = podeAvancar,
       modifier = Modifier.testTag("proximo_mes_button"),
     ) {
       Icon(Icons.Rounded.ChevronRight, contentDescription = "Próximo mês")
@@ -197,7 +249,7 @@ private fun TotaisCard(resumo: ResumoMovimentos, showSensitive: Boolean) {
 
 /** [centavosComSinal]: positivo entra na conta, negativo sai. */
 @Composable
-private fun LinhaTotal(rotulo: String, centavosComSinal: Long, showSensitive: Boolean) {
+internal fun LinhaTotal(rotulo: String, centavosComSinal: Long, showSensitive: Boolean) {
   Row(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -210,11 +262,7 @@ private fun LinhaTotal(rotulo: String, centavosComSinal: Long, showSensitive: Bo
     )
     Text(
       text = if (showSensitive) {
-        UiFormatters.formatarCentavos(
-          centavos = abs(centavosComSinal),
-          moeda = "BRL",
-          sinal = centavosComSinal.compareTo(0L),
-        )
+        UiFormatters.formatarComSinal(centavosComSinal)
       } else {
         UiFormatters.VALOR_OCULTO
       },

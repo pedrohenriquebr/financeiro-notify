@@ -21,7 +21,7 @@ import java.io.File
 import java.lang.reflect.Proxy
 
 /**
- * Migrações v1 -> v2 -> v3 (dados FICTICIOS).
+ * Migrações v1 -> v2 -> v3 -> v4 (dados FICTICIOS).
  *
  * O banco v1 é montado em arquivo com o SQL do esquema exportado (schemas/.../1.json), lido do
  * disco porque testes unitários rodam com o módulo app como diretório de trabalho. Assim não é
@@ -100,6 +100,59 @@ class AppDatabaseMigrationTest {
         ConfigLocal(estado, categorias, orcamento, metas),
         configDao.lerConfiguracao(),
       )
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `migracao da v3 preserva a configuracao e cria o retrato vazio`() = runTest {
+    criarBancoV3()
+
+    val db = AppDatabase.criar(context)
+    try {
+      val dao = db.financeiroDao()
+      assertEquals(listOf(REGISTRO_SEM_LOTE, REGISTRO_COM_LOTE), dao.observarUltimos50().first())
+      assertEquals(LOTE, dao.buscarLotePorId(LOTE.loteId))
+      assertEquals(listOf(EVENTO), db.decisoesDao().observarEventos().first())
+      assertEquals(
+        listOf(ConfigCategoriaEntity("c-1", "Exemplo", null, "despesa", "variavel", false)),
+        db.configDao().listarCategorias(),
+      )
+
+      val estadoDao = db.estadoDao()
+      assertEquals(EstadoLocal(null, emptyList(), emptyList()), estadoDao.lerRetrato())
+
+      val meta = EstadoMetaEntity(
+        estadoVersao = 1L,
+        geradoEm = "2030-01-15T13:00:00Z",
+        conciliadoAte = null,
+        importadoEmMs = 1_894_702_100_000L,
+      )
+      val contas = listOf(EstadoContaEntity("conta-1", "Conta exemplo", null, 1_000L, "2030-01-14"))
+      val transacoes = listOf(
+        EstadoTransacaoEntity("tx-1", "2030-01-14", -100L, "Exemplo", "c-1", "conta-1", false),
+      )
+      estadoDao.trocarRetrato(meta, contas, transacoes)
+      assertEquals(EstadoLocal(meta, contas, transacoes), estadoDao.lerRetrato())
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Banco v2 com a migração 2 -> 3 do app aplicada e uma categoria gravada. */
+  private fun criarBancoV3() {
+    criarBancoV2()
+    val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(AppDatabase.DB_NAME), null)
+    try {
+      AppDatabase.MIGRATION_2_3.migrate(comoSupport(db))
+      db.execSQL(
+        """
+        INSERT INTO config_categorias (id, nome, paiId, tipo, natureza, arquivada)
+        VALUES ('c-1', 'Exemplo', NULL, 'despesa', 'variavel', 0)
+        """.trimIndent()
+      )
+      db.version = 3
     } finally {
       db.close()
     }

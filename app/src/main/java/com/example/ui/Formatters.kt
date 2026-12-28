@@ -5,10 +5,13 @@ import com.example.domain.MotivoForaDaSoma
 import com.example.domain.NaturezaMovimento
 import com.example.domain.TipoEventoDecisao
 import java.time.Instant
+import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Formatações de UI em Kotlin puro (valores sempre em Long centavos, nunca Float/Double).
@@ -17,6 +20,9 @@ object UiFormatters {
 
   private val dateTimeFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss", Locale("pt", "BR"))
+
+  private val dataFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale("pt", "BR"))
 
   private val mesFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMMM 'de' yyyy", Locale("pt", "BR"))
@@ -37,6 +43,14 @@ object UiFormatters {
     val simbolo = if (moeda == null || moeda == "BRL") "R$" else moeda
     return "$prefixoSinal$simbolo $reaisStr,$fracStr"
   }
+
+  /** Movimento com sinal no próprio valor: negativo = saída, positivo = entrada. */
+  fun formatarComSinal(centavos: Long): String =
+    formatarCentavos(abs(centavos), "BRL", centavos.compareTo(0L))
+
+  /** Saldo: só o negativo leva sinal. */
+  fun formatarSaldo(centavos: Long): String =
+    formatarCentavos(abs(centavos), "BRL", if (centavos < 0L) -1 else null)
 
   private fun agruparMilhares(valor: Long): String {
     val texto = valor.toString()
@@ -59,6 +73,16 @@ object UiFormatters {
       .atZone(ZoneId.systemDefault())
       .format(dateTimeFormatter)
   }
+
+  /** [dataIso] no formato aaaa-mm-dd, já validado na importação. */
+  fun formatarData(dataIso: String): String = LocalDate.parse(dataIso).format(dataFormatter)
+
+  /** [instanteIso] com fuso, já validado na importação; exibido no fuso do aparelho. */
+  fun formatarInstante(instanteIso: String): String =
+    formatarDataHora(OffsetDateTime.parse(instanteIso).toInstant().toEpochMilli())
+
+  fun rotuloConciliacao(dataIso: String?): String =
+    if (dataIso == null) "Sem conciliação registrada" else "Conciliado até ${formatarData(dataIso)}"
 
   /** Ex.: "Dezembro de 2026". */
   fun formatarMes(mes: YearMonth): String =

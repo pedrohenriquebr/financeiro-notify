@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.NotificationRecordEntity
+import com.example.domain.SaldosOficiais
 import com.example.ui.theme.AmberReview
 import com.example.ui.theme.AmberReviewContainer
 
@@ -59,6 +60,8 @@ fun MainScreen(
   onReconnectDrive: () -> Unit,
   onToggleSensitive: () -> Unit,
   modifier: Modifier = Modifier,
+  /** null sem retrato importado: a tela fica sem a seção de saldos. */
+  saldos: SaldosOficiais? = null,
 ) {
   Box(
     modifier = modifier.fillMaxSize(),
@@ -71,6 +74,16 @@ fun MainScreen(
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      if (saldos != null) {
+        item(key = "saldos_oficiais") {
+          SaldosOficiaisCard(
+            saldos = saldos,
+            showSensitive = state.showSensitiveValues,
+            onToggleSensitive = onToggleSensitive,
+          )
+        }
+      }
+
       item(key = "service_status") {
         ServiceStatusCard(
           state = state,
@@ -163,10 +176,11 @@ fun MainScreen(
 internal fun SensitiveToggleButton(
   showSensitive: Boolean,
   onToggleSensitive: () -> Unit,
+  tag: String = "toggle_sensitive_button",
 ) {
   TextButton(
     onClick = onToggleSensitive,
-    modifier = Modifier.testTag("toggle_sensitive_button"),
+    modifier = Modifier.testTag(tag),
   ) {
     Icon(
       imageVector = if (showSensitive) {
