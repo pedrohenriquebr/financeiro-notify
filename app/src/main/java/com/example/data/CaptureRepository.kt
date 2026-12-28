@@ -1,11 +1,14 @@
 package com.example.data
 
+import com.example.BuildConfig
+import com.example.listener.PacotesMonitorados
 import com.example.listener.RawNotificationPayload
 import com.example.parser.MotivosRevisao
 import com.example.parser.NotificationIdentity
 import com.example.parser.NotificationParser
 import com.example.parser.ResultadoProcessamento
 import com.example.parser.TextNormalizer
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.time.ZoneId
@@ -27,16 +30,21 @@ class CaptureRepository(
   private val prefs: AppPreferencesStore,
   private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
   private val nowProvider: () -> Long = { System.currentTimeMillis() },
+  private val pacoteProprio: String = BuildConfig.APPLICATION_ID,
   private val onRecordSaved: () -> Unit = {},
+  /** Recebe a captura já gravada; uma falha aqui não afeta a captura. */
+  private val avisarCaptura: suspend (NotificationRecordEntity) -> Unit = {},
 ) {
 
   private val json = Json { encodeDefaults = true }
 
   suspend fun processIncoming(payload: RawNotificationPayload): CaptureOutcome {
-    // 1. Verifica pacote monitorado ativo; se fora da lista, retorna imediatamente.
-    val appMonitorado = prefs.getMonitoredApps()
-      .firstOrNull { it.ativo && it.pacote == payload.pacote }
-      ?: return CaptureOutcome.IgnoredUnmonitored
+    // 1. Verifica pacote monitorado ativo; se fora da lista ou do próprio app, retorna imediatamente.
+    val apps = prefs.getMonitoredApps()
+    if (payload.pacote !in PacotesMonitorados.ativos(apps, pacoteProprio)) {
+      return CaptureOutcome.IgnoredUnmonitored
+    }
+    val appMonitorado = apps.first { it.ativo && it.pacote == payload.pacote }
 
     // 2. Resumo de grupo com filha ativa é descartado silenciosamente.
     if (payload.isGroupSummary && payload.hasActiveChildInGroup) {
@@ -129,6 +137,13 @@ class CaptureRepository(
 
     prefs.setLastCaptureAt(criadoEmMs)
     onRecordSaved()
+    try {
+      avisarCaptura(entity)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      // Sem aviso, a pendência continua em Revisar.
+    }
     return CaptureOutcome.Saved(id)
   }
 

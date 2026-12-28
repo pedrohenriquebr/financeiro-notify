@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.example.domain.DecisoesVigentes
 import kotlinx.coroutines.flow.Flow
 
 /** Eventos de decisão: só inserção, exceto [marcarEnviados]. Não adicionar outro UPDATE nem DELETE. */
@@ -36,6 +37,19 @@ interface DecisoesDao {
     )
     inserirEvento(evento)
     return evento
+  }
+
+  @Query("SELECT * FROM eventos_decisao WHERE grupoId = :grupoId")
+  suspend fun listarEventosDoGrupo(grupoId: String): List<EventoDecisaoEntity>
+
+  /**
+   * Grava [rascunho] só se o grupo não tiver decisão vigente; senão devolve null. Leitura e
+   * gravação ficam na mesma transação, para não competir com uma decisão tomada na tela.
+   */
+  @Transaction
+  suspend fun inserirSeGrupoSemDecisao(rascunho: EventoDecisaoEntity): EventoDecisaoEntity? {
+    val vigentes = DecisoesVigentes.derivar(listarEventosDoGrupo(rascunho.grupoId))
+    return if (vigentes.isEmpty()) inserirComProximaSequencia(rascunho) else null
   }
 
   @Query("SELECT * FROM eventos_decisao ORDER BY criadoEmMs ASC, sequencia ASC")

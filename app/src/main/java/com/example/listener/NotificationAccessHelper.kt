@@ -38,6 +38,14 @@ object NotificationAccessHelper {
     }
   }
 
+  /** Avisos exibidos por este app, não o acesso às notificações dos outros. */
+  fun createAppNotificationSettingsIntent(context: Context): Intent {
+    return Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+      putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+  }
+
   fun createAppBatterySettingsIntent(context: Context): Intent {
     return Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
       data = Uri.fromParts("package", context.packageName, null)

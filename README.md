@@ -61,6 +61,13 @@ O Android 15+ pode ocultar de `NotificationListenerService` conteúdos classific
 - **Contabilizei Bank**: pacote confirmado em aparelho real `br.com.contabilizei.app` → `contabilizei` (notifica inclusive Pix enviado, diferente do Inter). Se o seu aparelho mostrar outro pacote, ajuste em **Ajustes → Apps monitorados → Escolher app** (ou **Digitar pacote**).
 - O app lista apenas apps com intent `MAIN/LAUNCHER` via `<queries>`, sem usar `QUERY_ALL_PACKAGES`.
 
+### Avisos para categorizar
+- A cada saída capturada, o app mostra um aviso para escolher a categoria. Há no máximo um aviso por vez: se outra pendência já estiver na barra, ele vira "N gastos para revisar".
+- **Android 13 ou superior:** permita os avisos em **Ajustes → Avisos para categorizar**. Sem a permissão, a captura e a aba Revisar funcionam normalmente.
+- **Android 12 ou superior:** se o gasto tem categoria sugerida, dá para confirmar pelo próprio aviso; com a tela bloqueada, o Android pede o desbloqueio antes. Em versões anteriores, o aviso só abre o app.
+- Na tela bloqueada, a versão pública do aviso não tem valor nem nome. Se o Android estiver configurado para mostrar todo o conteúdo na tela bloqueada, ligue **Ocultar valores nos avisos**.
+- Entre 22h e 8h, o aviso chega sem som.
+
 ### Bateria e execução contínua
 - Em **Ajustes → Bateria e execução em segundo plano**, desative restrições agressivas de bateria do fabricante (Samsung, Xiaomi, Motorola etc.) para evitar que o sistema encerre o listener.
 - **Forçar a parada** do app interrompe a captura até que ele seja aberto novamente.
@@ -135,4 +142,4 @@ Exemplo **FICTÍCIO**:
 - Sem analytics, crash reporting, anúncios, Firebase ou backend próprio.
 - `allowBackup="false"`, `dataExtractionRules` excluindo todos os domínios, `usesCleartextTraffic="false"` e `FLAG_SECURE` nas telas.
 - Nenhum log contém título, texto, valor, estabelecimento, access token ou corpo HTTP.
-- Permissões limitadas a `INTERNET` e `ACCESS_NETWORK_STATE`, além de `BIND_NOTIFICATION_LISTENER_SERVICE` no serviço.
+- Permissões limitadas a `INTERNET`, `ACCESS_NETWORK_STATE` e `POST_NOTIFICATIONS` (opcional, só para os avisos de categorizar), além de `BIND_NOTIFICATION_LISTENER_SERVICE` no serviço.

@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
 import com.example.data.AppPrefsSnapshot
+import com.example.data.AvisosPrefs
 import com.example.data.ConfigEstadoEntity
 import com.example.data.ConfigMobileV1
 import com.example.data.ConfigRecusadaException
@@ -56,6 +57,9 @@ data class AppUiState(
   val oldSentCountForCleanup: Int = 0,
   val isWorking: Boolean = false,
   val feedbackMessage: String? = null,
+  val avisos: AvisosPrefs = AvisosPrefs(),
+  /** false quando o Android bloqueia os avisos do app ou do canal. */
+  val avisosPermitidos: Boolean = false,
 )
 
 /** Seção "Configuração do desktop" em Ajustes. */
@@ -87,6 +91,7 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
   private val isWorkingFlow = MutableStateFlow(false)
   private val feedbackFlow = MutableStateFlow<String?>(null)
   private val oldSentCountFlow = MutableStateFlow(0)
+  private val avisosPermitidosFlow = MutableStateFlow(false)
 
   private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 4)
   val events: SharedFlow<UiEvent> = _events.asSharedFlow()
@@ -130,7 +135,8 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
     countsFlow,
     container.dao.observarUltimos50(),
     auxStateFlow,
-  ) { prefs: AppPrefsSnapshot, counts, records, aux ->
+    avisosPermitidosFlow,
+  ) { prefs: AppPrefsSnapshot, counts, records, aux, avisosPermitidos ->
     val status = when {
       !aux.permissionGranted -> ServiceStatusKind.PERMISSION_MISSING
       prefs.listenerConnected -> ServiceStatusKind.CONNECTED
@@ -160,6 +166,8 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
       oldSentCountForCleanup = aux.oldSentCount,
       isWorking = aux.isWorking,
       feedbackMessage = aux.feedback,
+      avisos = prefs.avisos,
+      avisosPermitidos = avisosPermitidos,
     )
   }.stateIn(
     scope = viewModelScope,
@@ -228,6 +236,25 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
 
   fun updatePermissionState(granted: Boolean) {
     permissionGrantedFlow.value = granted
+  }
+
+  /** O usuário pode mudar isso fora do app; reler sempre que a tela voltar. */
+  fun atualizarPermissaoAvisos() {
+    avisosPermitidosFlow.value = container.avisosCategorizar.permitidos()
+  }
+
+  fun setAvisosLigado(ligado: Boolean) {
+    viewModelScope.launch {
+      container.preferencesStore.setAvisosLigado(ligado)
+      container.avisosCategorizar.atualizar()
+    }
+  }
+
+  fun setAvisosOcultarValores(ocultar: Boolean) {
+    viewModelScope.launch {
+      container.preferencesStore.setAvisosOcultarValores(ocultar)
+      container.avisosCategorizar.atualizar()
+    }
   }
 
   fun toggleSensitiveVisibility() {

@@ -74,6 +74,10 @@ fun SettingsScreen(
   onConfirmCleanup: () -> Unit,
   onOpenBatterySettings: () -> Unit,
   onRefreshCleanupCount: () -> Unit,
+  onToggleAvisos: (Boolean) -> Unit,
+  onToggleOcultarValoresAvisos: (Boolean) -> Unit,
+  onPermitirAvisos: () -> Unit,
+  onAbrirAjustesAvisos: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -122,6 +126,17 @@ fun SettingsScreen(
             installedApps = InstalledAppsProvider.listLaunchableApps(context)
             showInstalledPicker = true
           },
+        )
+      }
+
+      item(key = "avisos_section") {
+        AvisosCategorizarCard(
+          prefs = state.avisos,
+          permitidos = state.avisosPermitidos,
+          onToggleAvisos = onToggleAvisos,
+          onToggleOcultarValores = onToggleOcultarValoresAvisos,
+          onPermitir = onPermitirAvisos,
+          onAbrirAjustes = onAbrirAjustesAvisos,
         )
       }
 

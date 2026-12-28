@@ -23,6 +23,9 @@ interface FinanceiroDao {
   )
   suspend fun buscarUltimoRegistroPorChave(chaveNotificacao: String): NotificationRecordEntity?
 
+  @Query("SELECT * FROM registros WHERE id = :id")
+  suspend fun buscarRegistroPorId(id: String): NotificationRecordEntity?
+
   @Query(
     """
     SELECT * FROM registros

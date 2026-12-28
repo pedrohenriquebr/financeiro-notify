@@ -11,6 +11,7 @@ class FinanceiroApp : Application() {
   override fun onCreate() {
     super.onCreate()
     container = AppContainer(this)
+    container.avisosCategorizar.criarCanal()
     // No Android real o WorkManagerInitializer roda antes de Application.onCreate().
     // Em testes Robolectric sem inicializador do androidx.startup, evita falha na subida.
     if (WorkManager.isInitialized()) {
