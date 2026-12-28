@@ -21,8 +21,8 @@ android {
     minSdk = 26
     targetSdk = 36
     // Versionamento semântico major.minor.patch; versionCode sempre crescente.
-    versionCode = 9
-    versionName = "1.8.0"
+    versionCode = 10
+    versionName = "1.9.0"
 
     // Data do build exibida em Ajustes > Versão do app. O CI pode fixar via
     // variável BUILD_DATE; localmente usa a data atual em America/Sao_Paulo.
