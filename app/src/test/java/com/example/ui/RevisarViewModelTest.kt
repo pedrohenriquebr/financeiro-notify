@@ -15,6 +15,7 @@ import com.example.data.EstadoContaEntity
 import com.example.data.EstadoMetaEntity
 import com.example.data.EstadoRepository
 import com.example.data.EstadoTransacaoEntity
+import com.example.data.EventoDecisaoEntity
 import com.example.domain.DadosFicticios.AGORA_MS
 import com.example.domain.DadosFicticios.registro
 import com.example.domain.EscolhaCategoria
@@ -25,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -55,6 +57,9 @@ class RevisarViewModelTest {
   private lateinit var configRepository: ConfigRepository
   private lateinit var viewModel: RevisarViewModel
 
+  /** Eventos recebidos pelo hook que liga os alertas de limite. */
+  private val decididos = Channel<EventoDecisaoEntity?>(Channel.UNLIMITED)
+
   private val antigo = registro("antigo")
   private val novo = registro("novo", quandoMs = AGORA_MS + 1_000L)
 
@@ -80,6 +85,7 @@ class RevisarViewModelTest {
       decisoesRepository = decisoes,
       configRepository = configRepository,
       estadoRepository = EstadoRepository(db.estadoDao()),
+      aoDecidir = { decididos.send(it) },
     )
   }
 
@@ -128,6 +134,7 @@ class RevisarViewModelTest {
     assertEquals("cat-exemplo", evento.categoriaId)
     assertEquals("Categoria Exemplo", evento.categoriaNome)
     assertEquals(3L, evento.configVersao)
+    assertEquals(evento, decididos.receive())
   }
 
   @Test

@@ -21,7 +21,7 @@ import java.io.File
 import java.lang.reflect.Proxy
 
 /**
- * Migrações v1 -> v2 -> v3 -> v4 -> v5 (dados FICTICIOS).
+ * Migrações v1 -> v2 -> v3 -> v4 -> v5 -> v6 (dados FICTICIOS).
  *
  * O banco v1 é montado em arquivo com o SQL do esquema exportado (schemas/.../1.json), lido do
  * disco porque testes unitários rodam com o módulo app como diretório de trabalho. Assim não é
@@ -180,6 +180,76 @@ class AppDatabaseMigrationTest {
         listOf(LimiteComCategorias(limite, categorias)),
         limitesDao.observarLimites().first(),
       )
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `migracao da v5 preserva os limites e cria os alertas vazios`() = runTest {
+    criarBancoV5()
+
+    val db = AppDatabase.criar(context)
+    try {
+      val dao = db.financeiroDao()
+      assertEquals(listOf(REGISTRO_SEM_LOTE, REGISTRO_COM_LOTE), dao.observarUltimos50().first())
+      assertEquals(LOTE, dao.buscarLotePorId(LOTE.loteId))
+      assertEquals(listOf(EVENTO), db.decisoesDao().observarEventos().first())
+      assertEquals(listOf("c-1"), db.configDao().listarCategorias().map { it.id })
+      assertEquals(listOf("conta-1"), db.estadoDao().lerRetrato().contas.map { it.id })
+      val limite = db.limitesDao().observarLimites().first().single()
+      assertEquals("limite-1", limite.limite.id)
+      assertEquals(1_000L, limite.limite.valorCentavos)
+      assertEquals(listOf(LimiteCategoriaEntity("limite-1", "c-1", "Exemplo")), limite.categorias)
+
+      val alertasDao = db.alertasLimiteDao()
+      assertEquals(emptyList<AlertaLimiteEntity>(), alertasDao.listar())
+
+      val adiado = AlertaLimiteEntity(
+        limiteId = "limite-1",
+        serie = "periodo",
+        janelaInicio = "2030-01-01",
+        limiar = 80,
+        estado = "adiado",
+        enviadoEmMs = 1_000L,
+        audivel = false,
+      )
+      val antigo = adiado.copy(janelaInicio = "2029-01-01", enviadoEmMs = 1L)
+      alertasDao.aplicar(listOf(adiado, antigo), emptyList(), limparAntesDeMs = 0L)
+      assertEquals(listOf(antigo, adiado), alertasDao.listar())
+
+      // Mesma chave: o adiado vira enviado; o antigo sai na limpeza.
+      val enviado = adiado.copy(estado = "enviado", enviadoEmMs = 2_000L, audivel = true)
+      alertasDao.aplicar(listOf(enviado), emptyList(), limparAntesDeMs = 500L)
+      assertEquals(listOf(enviado), alertasDao.listar())
+
+      alertasDao.aplicar(emptyList(), listOf(enviado), limparAntesDeMs = 0L)
+      assertEquals(emptyList<AlertaLimiteEntity>(), alertasDao.listar())
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Banco v4 com a migração 4 -> 5 do app aplicada e um limite gravado. */
+  private fun criarBancoV5() {
+    criarBancoV4()
+    val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(AppDatabase.DB_NAME), null)
+    try {
+      AppDatabase.MIGRATION_4_5.migrate(comoSupport(db))
+      db.execSQL(
+        """
+        INSERT INTO limites (id, nome, periodo, valorCentavos, alertas, limiares, modoMeta, ativo,
+          criadoEmMs)
+        VALUES ('limite-1', 'Exemplo', 'mensal', 1000, 1, '80,100', 'nenhuma', 1, 1)
+        """.trimIndent()
+      )
+      db.execSQL(
+        """
+        INSERT INTO limite_categorias (limiteId, categoriaId, categoriaNome)
+        VALUES ('limite-1', 'c-1', 'Exemplo')
+        """.trimIndent()
+      )
+      db.version = 5
     } finally {
       db.close()
     }

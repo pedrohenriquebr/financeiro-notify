@@ -58,7 +58,7 @@ data class ProgressoLimite(
   /** "Dia a dia": mensal com meta por dia, exibido no topo. */
   val destaque: Boolean get() = !pausado && metaDoDia != null
 
-  /** Base dos avisos futuros; vazio com alertas desligados ou limite pausado. */
+  /** Base dos alertas de limite; vazio com alertas desligados ou limite pausado. */
   val limiaresAtingidos: List<Int>
     get() = if (pausado || !limite.alertas) {
       emptyList()
@@ -123,7 +123,7 @@ data class PainelLimites(
 
 /**
  * Cálculo dos limites, sem Android e sem relógio próprio: "hoje" e o fuso são parâmetros. Serve à
- * tela Limites, ao card do Início e, depois, aos avisos.
+ * tela Limites, ao card do Início e aos alertas de limite.
  */
 object CalculoLimites {
 

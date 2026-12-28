@@ -369,6 +369,7 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
     viewModelScope.launch {
       container.preferencesStore.setAvisosOcultarValores(ocultar)
       container.avisosCategorizar.atualizar()
+      container.avisosLimite.aoMudarOcultarValores()
     }
   }
 

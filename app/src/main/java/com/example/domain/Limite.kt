@@ -52,7 +52,7 @@ data class Limite(
    * categorias abaixo dele.
    */
   val categorias: List<CategoriaLimite> = emptyList(),
-  /** Só a preferência; os avisos de limite ainda não existem. */
+  /** Avisar quando o gasto confirmado atingir os [limiares]. */
   val alertas: Boolean = true,
   /** Percentuais do limite, em ordem crescente e sem repetição. */
   val limiares: List<Int> = LIMIARES_PADRAO,

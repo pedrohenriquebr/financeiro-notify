@@ -1,7 +1,9 @@
 package com.example
 
 import android.content.Context
+import com.example.avisos.AlertasLimiteWorker
 import com.example.avisos.AvisosCategorizar
+import com.example.avisos.AvisosLimite
 import com.example.data.AppDatabase
 import com.example.data.AppPreferencesStore
 import com.example.data.CaptureRepository
@@ -57,6 +59,18 @@ class AppContainer(context: Context) {
 
   val limitesRepository: LimitesRepository = LimitesRepository(dao = database.limitesDao())
 
+  val avisosLimite: AvisosLimite = AvisosLimite(
+    context = appContext,
+    dao = dao,
+    alertasDao = database.alertasLimiteDao(),
+    decisoesRepository = decisoesRepository,
+    configRepository = configRepository,
+    estadoRepository = estadoRepository,
+    limitesRepository = limitesRepository,
+    prefs = preferencesStore,
+    agendarEntrega = { atrasoMs -> AlertasLimiteWorker.agendar(appContext, atrasoMs) },
+  )
+
   val avisosCategorizar:AvisosCategorizar = AvisosCategorizar(
     context = appContext,
     dao = dao,
@@ -64,6 +78,7 @@ class AppContainer(context: Context) {
     configRepository = configRepository,
     estadoRepository = estadoRepository,
     prefs = preferencesStore,
+    aoConfirmar = avisosLimite::aoDecidir,
   )
 
   val captureRepository: CaptureRepository = CaptureRepository(
