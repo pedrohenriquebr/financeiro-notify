@@ -8,6 +8,13 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.8.0] - 2026-12-28
+
+### Adicionado
+
+- Lembrete de almoço no app: aviso local às 12:00 em seg/ter/qua/sex (configurável em Ajustes), mostrando o gasto confirmado do dia em Alimentação e o progresso do limite semanal "Comida fora", ou perguntando se já almoçou
+- Lembrete de almoço configurável pelo arquivo de configuração do desktop, com proteção da edição feita no celular
+
 ## [1.7.0] - 2026-12-28
 
 ### Adicionado
