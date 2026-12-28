@@ -1,0 +1,319 @@
+package com.example.domain
+
+import com.example.data.ConfigCategoriaEntity
+import com.example.data.ConfigMetaEntity
+import com.example.data.ConfigOrcamentoEntity
+import com.example.data.EventoDecisaoEntity
+import com.example.data.NotificationRecordEntity
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Gasto capturado, na data da compra (não na da categorização). */
+data class LancamentoGasto(
+  val data: LocalDate,
+  /** Negativo quando é estorno. */
+  val centavos: Long,
+  val categoriaId: String?,
+  /** false = ainda a revisar; nunca entra no confirmado. */
+  val confirmado: Boolean,
+)
+
+sealed interface MetaDoDia {
+  data class Valor(val centavos: Long) : MetaDoDia
+
+  /** O gasto até ontem já consumiu o limite (ou o que resta não dá 1 centavo por dia). */
+  data object EnvelopeEsgotado : MetaDoDia
+}
+
+data class ProgressoLimite(
+  val limite: Limite,
+  val janela: JanelaLimite,
+  /** Gastos menos estornos; negativo se os estornos do período superam os gastos. */
+  val confirmadoCentavos: Long,
+  val aRevisarCentavos: Long,
+  /** Parte de [confirmadoCentavos] com data de hoje. */
+  val confirmadoHojeCentavos: Long,
+  /** Inclui hoje. */
+  val diasRestantes: Int,
+  /** null quando o limite não tem meta por dia. */
+  val metaDoDia: MetaDoDia?,
+  /** Categorias escolhidas que foram arquivadas ou removidas no desktop; contam 0. */
+  val categoriasAusentes: List<CategoriaLimite>,
+) {
+  /** Arredondado para baixo e nunca negativo; passa de 100 quando o limite foi superado. */
+  val percentual: Int
+    get() = (confirmadoCentavos * 100L / limite.valorCentavos)
+      .coerceIn(0L, Int.MAX_VALUE.toLong())
+      .toInt()
+
+  /** Todas as categorias escolhidas saíram da configuração: não há o que contar. */
+  val semCategoriaValida: Boolean
+    get() = limite.categorias.isNotEmpty() && categoriasAusentes.size == limite.categorias.size
+
+  val pausado: Boolean get() = !limite.ativo || semCategoriaValida
+
+  /** "Dia a dia": mensal com meta por dia, exibido no topo. */
+  val destaque: Boolean get() = !pausado && metaDoDia != null
+
+  /** Base dos avisos futuros; vazio com alertas desligados ou limite pausado. */
+  val limiaresAtingidos: List<Int>
+    get() = if (pausado || !limite.alertas) {
+      emptyList()
+    } else {
+      limite.limiares.filter { confirmadoCentavos * 100L >= limite.valorCentavos * it }
+    }
+}
+
+/** Item do orçamento do desktop, somente leitura. */
+data class OrcamentoRegistrado(
+  val item: ConfigOrcamentoEntity,
+  val categoriaNome: String,
+  /**
+   * Gasto confirmado no celular em toda a categoria (e nas de baixo dela). É prévia: não é o
+   * realizado oficial.
+   */
+  val registradoCentavos: Long,
+  /** Outro item do mês usa a mesma categoria, e os dois mostram o mesmo registrado. */
+  val categoriaCompartilhada: Boolean,
+  /** Planejado de receita: não há gasto a comparar. */
+  val receita: Boolean,
+)
+
+/** Meta planejada no desktop, somente leitura. */
+data class MetaPlanejada(
+  val meta: ConfigMetaEntity,
+  /** Cópia local mais antiga feita a partir dela; null quando não há. */
+  val limiteLocalId: String?,
+)
+
+/** Conteúdo da tela Limites. Cada limite aparece em um só lugar; nunca há soma entre eles. */
+data class PainelLimites(
+  val destaques: List<ProgressoLimite> = emptyList(),
+  val hoje: List<ProgressoLimite> = emptyList(),
+  val semana: List<ProgressoLimite> = emptyList(),
+  val mes: List<ProgressoLimite> = emptyList(),
+  val orcamento: List<OrcamentoRegistrado> = emptyList(),
+  val metas: List<MetaPlanejada> = emptyList(),
+) {
+  val limites: List<ProgressoLimite> get() = destaques + hoje + semana + mes
+}
+
+/**
+ * Cálculo dos limites, sem Android e sem relógio próprio: "hoje" e o fuso são parâmetros. Serve à
+ * tela Limites e, depois, ao card do Início e aos avisos.
+ */
+object CalculoLimites {
+
+  private const val TIPO_RECEITA = "receita"
+
+  private val TODO_O_PERIODO = PeriodoMes(inicioMs = 0L, fimMs = Long.MAX_VALUE)
+
+  private val DUVIDA_DO_AVISO =
+    setOf(MotivoForaDaSoma.MARCADA_PARA_REVISAO, MotivoForaDaSoma.NAO_EFETIVADA)
+
+  /**
+   * Gastos confirmados e saídas a revisar, pelas regras de [ResumoMovimentos]:
+   *
+   * - confirmado: entra na soma da prévia e tem decisão vigente de gasto; o estorno abate;
+   * - já no extrato: com decisão vigente de gasto, continua confirmado. As transações oficiais nunca
+   *   somam nos limites, então não há contagem dupla, e importar o extrato não faz o gasto cair nem
+   *   a meta subir. Sem essa decisão, fica fora dos dois;
+   * - a revisar: saída em BRL ainda sem decisão, ou com dúvida do próprio aviso (mesmo que já
+   *   classificada como gasto). Entradas, estornos e aplicações sem decisão não aparecem, pois não
+   *   dá para supor que sejam gasto;
+   * - repetidos, ignorados, negados e agendados ficam fora dos dois.
+   *
+   * [registros] deve trazer todas as capturas, como em Revisar.
+   */
+  fun lancamentos(
+    registros: List<NotificationRecordEntity>,
+    decisoes: Map<String, EventoDecisaoEntity>,
+    vinculados: Set<String>,
+    zoneId: ZoneId,
+  ): List<LancamentoGasto> {
+    val movimentos = ResumoMovimentos
+      .calcular(registros, TODO_O_PERIODO, decisoes, vinculados)
+      .movimentos
+
+    // Como em Pendencias: a versão em dúvida não conta se outro aviso do grupo já é elegível, e
+    // várias versões em dúvida valem uma só (a mais recente, que vem primeiro).
+    val gruposResolvidos = movimentos
+      .filter { ResumoMovimentos.motivosDoRegistro(it.registro).isEmpty() }
+      .map { GrupoAvisos.grupoId(it.registro) }
+      .toMutableSet()
+
+    val lancamentos = mutableListOf<LancamentoGasto>()
+    for (movimento in movimentos) {
+      val registro = movimento.registro
+      val valor = registro.valorCentavos ?: continue
+      val confirmado = gastoConfirmado(movimento)
+      if (!confirmado && !saidaARevisar(movimento)) continue
+      val emDuvida = !confirmado && !movimento.somado
+      if (emDuvida && !gruposResolvidos.add(GrupoAvisos.grupoId(registro))) continue
+      lancamentos += LancamentoGasto(
+        data = Instant.ofEpochMilli(registro.quandoMs).atZone(zoneId).toLocalDate(),
+        centavos = if (movimento.estorno) -valor else valor,
+        categoriaId = movimento.decisao?.categoriaId,
+        confirmado = confirmado,
+      )
+    }
+    return lancamentos
+  }
+
+  private fun gastoConfirmado(movimento: Movimento): Boolean =
+    movimento.natureza == NaturezaMovimento.GASTO &&
+      movimento.motivosForaDaSoma.all { it == MotivoForaDaSoma.JA_NO_EXTRATO }
+
+  private fun saidaARevisar(movimento: Movimento): Boolean {
+    val registro = movimento.registro
+    return registro.sinal == -1 &&
+      !movimento.estorno &&
+      !movimento.aplicacao &&
+      registro.situacao !in Pendencias.SITUACOES_SEM_MOVIMENTO &&
+      movimento.motivosForaDaSoma.all { it in DUVIDA_DO_AVISO } &&
+      (movimento.decisao == null || movimento.natureza == NaturezaMovimento.GASTO)
+  }
+
+  /**
+   * Lançamento sem categoria só aparece em limite sem filtro: com filtro, não dá para saber se
+   * pertence a ele.
+   */
+  fun progresso(
+    limite: Limite,
+    lancamentos: List<LancamentoGasto>,
+    categorias: List<ConfigCategoriaEntity>,
+    hoje: LocalDate,
+  ): ProgressoLimite {
+    val ativas = categorias.filter { !it.arquivada }.map { it.id }.toSet()
+    val (validas, ausentes) = limite.categorias.partition { it.id in ativas }
+    val cobertas = comDescendentes(validas.map { it.id }.toSet(), categorias)
+
+    val janela = JanelaLimite.de(limite.periodo, hoje)
+    val (confirmados, aRevisar) = lancamentos
+      .filter { it.data in janela }
+      .filter { limite.categorias.isEmpty() || it.categoriaId in cobertas }
+      .partition { it.confirmado }
+
+    return ProgressoLimite(
+      limite = limite,
+      janela = janela,
+      confirmadoCentavos = confirmados.sumOf { it.centavos },
+      aRevisarCentavos = aRevisar.sumOf { it.centavos },
+      confirmadoHojeCentavos = confirmados.filter { it.data == hoje }.sumOf { it.centavos },
+      diasRestantes = janela.diasRestantes(hoje),
+      metaDoDia = metaDoDia(
+        limite = limite,
+        gastoAteOntemCentavos = confirmados.filter { it.data < hoje }.sumOf { it.centavos },
+        hoje = hoje,
+      ),
+      categoriasAusentes = ausentes,
+    )
+  }
+
+  /**
+   * Recalculada: (limite − gasto até ontem) ÷ dias restantes com hoje, até o teto. O gasto de hoje
+   * não muda a meta de hoje. Fixa: o valor escolhido. Nas duas, limite consumido até ontem mostra
+   * "envelope esgotado", nunca zero nem negativo. Divisões arredondam para baixo.
+   */
+  fun metaDoDia(limite: Limite, gastoAteOntemCentavos: Long, hoje: LocalDate): MetaDoDia? {
+    if (limite.periodo != PeriodoLimite.MENSAL) return null
+    val restante = limite.valorCentavos - gastoAteOntemCentavos
+    return when (limite.modoMeta) {
+      ModoMetaDiaria.NENHUMA -> null
+      ModoMetaDiaria.FIXA ->
+        if (restante <= 0L) {
+          MetaDoDia.EnvelopeEsgotado
+        } else {
+          limite.metaFixaCentavos?.let { MetaDoDia.Valor(it) }
+        }
+      ModoMetaDiaria.RECALCULADA -> {
+        val janela = JanelaLimite.de(limite.periodo, hoje)
+        val porDia = restante / janela.diasRestantes(hoje)
+        val teto = limite.tetoMetaCentesimos?.let { centesimos ->
+          (limite.valorCentavos * centesimos / (100L * janela.totalDias)).coerceAtLeast(1L)
+        }
+        when {
+          porDia <= 0L -> MetaDoDia.EnvelopeEsgotado
+          teto != null -> MetaDoDia.Valor(minOf(porDia, teto))
+          else -> MetaDoDia.Valor(porDia)
+        }
+      }
+    }
+  }
+
+  fun painel(
+    limites: List<Limite>,
+    lancamentos: List<LancamentoGasto>,
+    categorias: List<ConfigCategoriaEntity>,
+    orcamento: List<ConfigOrcamentoEntity>,
+    metas: List<ConfigMetaEntity>,
+    hoje: LocalDate,
+  ): PainelLimites {
+    val (destaques, demais) = limites
+      .map { progresso(it, lancamentos, categorias, hoje) }
+      .partition { it.destaque }
+    val porPeriodo = demais.groupBy { it.limite.periodo }
+    return PainelLimites(
+      destaques = destaques,
+      hoje = porPeriodo[PeriodoLimite.DIARIO].orEmpty(),
+      semana = porPeriodo[PeriodoLimite.SEMANAL].orEmpty(),
+      mes = porPeriodo[PeriodoLimite.MENSAL].orEmpty(),
+      orcamento = orcamentoRegistrado(orcamento, lancamentos, categorias, hoje),
+      metas = metas.map { meta ->
+        MetaPlanejada(
+          meta = meta,
+          limiteLocalId = limites
+            .filter { it.metaDesktopId == meta.id }
+            .minByOrNull { it.criadoEmMs }
+            ?.id,
+        )
+      },
+    )
+  }
+
+  /** Itens do mês de [hoje], com o gasto confirmado no celular. */
+  fun orcamentoRegistrado(
+    orcamento: List<ConfigOrcamentoEntity>,
+    lancamentos: List<LancamentoGasto>,
+    categorias: List<ConfigCategoriaEntity>,
+    hoje: LocalDate,
+  ): List<OrcamentoRegistrado> {
+    val janela = JanelaLimite.de(PeriodoLimite.MENSAL, hoje)
+    val doMes = lancamentos.filter { it.confirmado && it.data in janela }
+    val itens = orcamento.filter { it.ano == hoje.year && it.mes == hoje.monthValue }
+    val porId = categorias.associateBy { it.id }
+    return itens.map { item ->
+      val cobertas = comDescendentes(setOf(item.categoriaId), categorias)
+      val categoria = porId[item.categoriaId]
+      OrcamentoRegistrado(
+        item = item,
+        categoriaNome = categoria?.nome ?: item.itemNome,
+        registradoCentavos = doMes.filter { it.categoriaId in cobertas }.sumOf { it.centavos },
+        categoriaCompartilhada = itens.count { it.categoriaId == item.categoriaId } > 1,
+        receita = categoria?.tipo == TIPO_RECEITA,
+      )
+    }
+  }
+
+  /**
+   * [ids] e tudo o que está abaixo deles, em qualquer nível. Filha arquivada também conta: o gasto
+   * já classificado nela continua sendo do grupo.
+   */
+  private fun comDescendentes(
+    ids: Set<String>,
+    categorias: List<ConfigCategoriaEntity>,
+  ): Set<String> {
+    val filhasPorPai = categorias.groupBy { it.paiId }
+    val cobertas = ids.toMutableSet()
+    var nivel: Collection<String> = ids
+    while (nivel.isNotEmpty()) {
+      // add devolve false para quem já entrou, o que também encerra um eventual ciclo.
+      nivel = nivel
+        .flatMap { filhasPorPai[it].orEmpty() }
+        .map { it.id }
+        .filter { cobertas.add(it) }
+    }
+    return cobertas
+  }
+}

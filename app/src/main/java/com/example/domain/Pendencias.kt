@@ -41,7 +41,7 @@ data class Pendencia(
  */
 object Pendencias {
 
-  private val SITUACOES_SEM_MOVIMENTO =
+  internal val SITUACOES_SEM_MOVIMENTO =
     setOf(SituacaoTransacao.NEGADA.codigo, SituacaoTransacao.AGENDADA.codigo)
 
   private val MAIS_RECENTE_PRIMEIRO =

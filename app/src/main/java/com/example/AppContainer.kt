@@ -11,6 +11,7 @@ import com.example.data.DecisoesRepository
 import com.example.data.EstadoImportador
 import com.example.data.EstadoRepository
 import com.example.data.FinanceiroDao
+import com.example.data.LimitesRepository
 import com.example.sync.DriveApiClient
 import com.example.sync.DriveAuthManager
 import com.example.sync.EventosSyncEngine
@@ -54,7 +55,9 @@ class AppContainer(context: Context) {
     repository = estadoRepository,
   )
 
-  val avisosCategorizar: AvisosCategorizar = AvisosCategorizar(
+  val limitesRepository: LimitesRepository = LimitesRepository(dao = database.limitesDao())
+
+  val avisosCategorizar:AvisosCategorizar = AvisosCategorizar(
     context = appContext,
     dao = dao,
     decisoesRepository = decisoesRepository,

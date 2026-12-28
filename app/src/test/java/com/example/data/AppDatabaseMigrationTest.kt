@@ -21,7 +21,7 @@ import java.io.File
 import java.lang.reflect.Proxy
 
 /**
- * Migrações v1 -> v2 -> v3 -> v4 (dados FICTICIOS).
+ * Migrações v1 -> v2 -> v3 -> v4 -> v5 (dados FICTICIOS).
  *
  * O banco v1 é montado em arquivo com o SQL do esquema exportado (schemas/.../1.json), lido do
  * disco porque testes unitários rodam com o módulo app como diretório de trabalho. Assim não é
@@ -135,6 +135,69 @@ class AppDatabaseMigrationTest {
       )
       estadoDao.trocarRetrato(meta, contas, transacoes)
       assertEquals(EstadoLocal(meta, contas, transacoes), estadoDao.lerRetrato())
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `migracao da v4 preserva o retrato e cria os limites vazios`() = runTest {
+    criarBancoV4()
+
+    val db = AppDatabase.criar(context)
+    try {
+      val dao = db.financeiroDao()
+      assertEquals(listOf(REGISTRO_SEM_LOTE, REGISTRO_COM_LOTE), dao.observarUltimos50().first())
+      assertEquals(LOTE, dao.buscarLotePorId(LOTE.loteId))
+      assertEquals(listOf(EVENTO), db.decisoesDao().observarEventos().first())
+      assertEquals(listOf("c-1"), db.configDao().listarCategorias().map { it.id })
+      assertEquals(
+        listOf(EstadoContaEntity("conta-1", "Conta exemplo", null, 1_000L, null)),
+        db.estadoDao().lerRetrato().contas,
+      )
+
+      val limitesDao = db.limitesDao()
+      assertEquals(emptyList<LimiteComCategorias>(), limitesDao.observarLimites().first())
+
+      val limite = LimiteEntity(
+        id = "limite-1",
+        nome = "Exemplo",
+        periodo = "mensal",
+        valorCentavos = 1_000L,
+        alertas = true,
+        limiares = "80,100",
+        modoMeta = "nenhuma",
+        metaFixaCentavos = null,
+        tetoMetaCentesimos = null,
+        ativo = true,
+        metaDesktopId = null,
+        prazoMeta = null,
+        criadoEmMs = 1L,
+      )
+      val categorias = listOf(LimiteCategoriaEntity("limite-1", "c-1", "Exemplo"))
+      limitesDao.salvar(limite, categorias)
+      assertEquals(
+        listOf(LimiteComCategorias(limite, categorias)),
+        limitesDao.observarLimites().first(),
+      )
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Banco v3 com a migração 3 -> 4 do app aplicada e uma conta gravada. */
+  private fun criarBancoV4() {
+    criarBancoV3()
+    val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(AppDatabase.DB_NAME), null)
+    try {
+      AppDatabase.MIGRATION_3_4.migrate(comoSupport(db))
+      db.execSQL(
+        """
+        INSERT INTO estado_contas (id, apelido, banco, saldoCentavos, conciliadoAte)
+        VALUES ('conta-1', 'Conta exemplo', NULL, 1000, NULL)
+        """.trimIndent()
+      )
+      db.version = 4
     } finally {
       db.close()
     }
