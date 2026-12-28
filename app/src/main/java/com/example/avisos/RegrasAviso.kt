@@ -1,11 +1,14 @@
 package com.example.avisos
 
 import com.example.data.ConfigCategoriaEntity
+import com.example.data.ConfigRegraEntity
+import com.example.data.EstadoContaEntity
 import com.example.data.EventoDecisaoEntity
 import com.example.data.NotificationRecordEntity
 import com.example.domain.EscolhaCategoria
 import com.example.domain.EscolhaNatureza
 import com.example.domain.GrupoAvisos
+import com.example.domain.MotorRegras
 import com.example.domain.NaturezaMovimento
 import com.example.domain.OpcaoCategoria
 import com.example.domain.Pendencia
@@ -82,15 +85,27 @@ object RegrasAviso {
    * Categoria para confirmar com um toque. Como confirmar grava "gasto", não há sugestão para
    * aplicação (é reserva) nem para captura em dúvida, e só contam decisões anteriores de gasto:
    * a categoria de uma receita da mesma pessoa não serve.
+   *
+   * Uma regra do desktop que casa vence as decisões anteriores. Se ela for de receita ou de
+   * transferência, não há sugestão: a decisão anterior contrariaria a regra.
    */
   fun sugestao(
     registro: NotificationRecordEntity,
     categorias: List<ConfigCategoriaEntity>,
     decisoes: Map<String, EventoDecisaoEntity>,
     registros: List<NotificationRecordEntity>,
+    regras: List<ConfigRegraEntity> = emptyList(),
+    contas: List<EstadoContaEntity> = emptyList(),
   ): OpcaoCategoria? {
     if (registro.revisar) return null
     if (EscolhaNatureza.peloSinal(registro) != NaturezaMovimento.GASTO) return null
+    if (GrupoAvisos.grupoId(registro) !in decisoes) {
+      val daRegra = MotorRegras.sugerir(registro, regras, categorias, contas)
+      if (daRegra != null) {
+        val gasto = (daRegra.natureza ?: NaturezaMovimento.GASTO) == NaturezaMovimento.GASTO
+        return daRegra.categoria.takeIf { gasto && !daRegra.transferencia }
+      }
+    }
     return EscolhaCategoria.sugerir(
       categorias = categorias,
       estabelecimento = registro.estabelecimento,

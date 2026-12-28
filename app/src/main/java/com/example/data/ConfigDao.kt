@@ -16,6 +16,7 @@ data class ConfigLocal(
   val metas: List<ConfigMetaEntity>,
   /** Manuais e importados. */
   val limites: List<LimiteComCategorias> = emptyList(),
+  val regras: List<ConfigRegraEntity> = emptyList(),
 )
 
 /** Escrita somente por [trocarConfiguracao]; os métodos de apagar e inserir existem só para ela. */
@@ -30,6 +31,9 @@ interface ConfigDao {
 
   @Query("SELECT * FROM config_metas ORDER BY prazo, nome")
   fun observarMetas(): Flow<List<ConfigMetaEntity>>
+
+  @Query("SELECT * FROM config_regras ORDER BY prioridade, ordem")
+  fun observarRegras(): Flow<List<ConfigRegraEntity>>
 
   @Query("SELECT * FROM config_estado LIMIT 1")
   fun observarEstado(): Flow<ConfigEstadoEntity?>
@@ -46,6 +50,9 @@ interface ConfigDao {
   @Query("SELECT * FROM config_metas")
   suspend fun listarMetas(): List<ConfigMetaEntity>
 
+  @Query("SELECT * FROM config_regras ORDER BY prioridade, ordem")
+  suspend fun listarRegras(): List<ConfigRegraEntity>
+
   @Transaction
   @Query("SELECT * FROM limites ORDER BY criadoEmMs, id")
   suspend fun listarLimites(): List<LimiteComCategorias>
@@ -58,6 +65,7 @@ interface ConfigDao {
       orcamento = listarOrcamento(),
       metas = listarMetas(),
       limites = listarLimites(),
+      regras = listarRegras(),
     )
   }
 
@@ -67,6 +75,8 @@ interface ConfigDao {
    *
    * Os [limites] do arquivo são criados ou atualizados pelo ID, nunca trocados em bloco: limites
    * que não estão no arquivo, manuais ou importados antes, ficam como estão.
+   *
+   * As [regras] são só do desktop: o conjunto é trocado em bloco. null mantém as atuais.
    */
   @Transaction
   suspend fun trocarConfiguracao(
@@ -75,6 +85,7 @@ interface ConfigDao {
     orcamento: List<ConfigOrcamentoEntity>,
     metas: List<ConfigMetaEntity>,
     limites: List<LimiteConfigV1> = emptyList(),
+    regras: List<ConfigRegraEntity>? = null,
   ) {
     ConfigContract.exigirVersaoMaisNova(
       nova = estado.configVersao,
@@ -88,6 +99,11 @@ interface ConfigDao {
     inserirOrcamento(orcamento)
     inserirMetas(metas)
     inserirEstado(estado)
+
+    if (regras != null) {
+      apagarRegras()
+      inserirRegras(regras)
+    }
 
     val limitesAtuais = listarLimites().associateBy { it.limite.id }
     val nomesCategorias = categorias.associate { it.id to it.nome }
@@ -114,6 +130,12 @@ interface ConfigDao {
 
   @Query("DELETE FROM config_estado")
   suspend fun apagarEstado()
+
+  @Query("DELETE FROM config_regras")
+  suspend fun apagarRegras()
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  suspend fun inserirRegras(regras: List<ConfigRegraEntity>)
 
   @Insert(onConflict = OnConflictStrategy.ABORT)
   suspend fun inserirCategorias(categorias: List<ConfigCategoriaEntity>)

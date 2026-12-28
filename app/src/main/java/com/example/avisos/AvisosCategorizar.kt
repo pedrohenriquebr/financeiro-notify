@@ -11,8 +11,10 @@ import androidx.core.app.NotificationCompat
 import com.example.R
 import com.example.data.AppPreferencesStore
 import com.example.data.ConfigCategoriaEntity
+import com.example.data.ConfigRegraEntity
 import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
+import com.example.data.EstadoContaEntity
 import com.example.data.EstadoRepository
 import com.example.data.EventoDecisaoEntity
 import com.example.data.FinanceiroDao
@@ -53,6 +55,8 @@ class AvisosCategorizar(
     val categorias: List<ConfigCategoriaEntity>,
     /** Grupos que já têm transação oficial; não são pendência. */
     val vinculados: Set<String>,
+    val regras: List<ConfigRegraEntity>,
+    val contas: List<EstadoContaEntity>,
   )
 
   private val manager = context.getSystemService(NotificationManager::class.java)
@@ -182,11 +186,20 @@ class AvisosCategorizar(
       decisoes = decisoesRepository.observarDecisoesVigentes().first(),
       categorias = configRepository.observarCategorias().first(),
       vinculados = VinculoOficial.gruposVinculados(registros, retrato),
+      regras = configRepository.observarRegras().first(),
+      contas = retrato.contas,
     )
   }
 
   private fun sugestao(registro: NotificationRecordEntity, dados: Dados) =
-    RegrasAviso.sugestao(registro, dados.categorias, dados.decisoes, dados.registros)
+    RegrasAviso.sugestao(
+      registro = registro,
+      categorias = dados.categorias,
+      decisoes = dados.decisoes,
+      registros = dados.registros,
+      regras = dados.regras,
+      contas = dados.contas,
+    )
 
   /** A confirmação curta ("Café salvo") não tem extras e por isso não conta como aviso ativo. */
   private fun avisoAtivo(): AvisoAtivo? {

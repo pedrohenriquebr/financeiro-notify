@@ -1,6 +1,7 @@
 package com.example.avisos
 
 import com.example.data.ConfigCategoriaEntity
+import com.example.data.ConfigRegraEntity
 import com.example.data.EventoDecisaoEntity
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
@@ -9,6 +10,7 @@ import com.example.domain.DadosFicticios.MINUTO_MS
 import com.example.domain.DadosFicticios.classificado
 import com.example.domain.DadosFicticios.ignorado
 import com.example.domain.DadosFicticios.registro
+import com.example.domain.DadosFicticios.regra
 import com.example.domain.GrupoAvisos
 import com.example.domain.NaturezaMovimento
 import com.example.domain.OpcaoCategoria
@@ -139,6 +141,41 @@ class RegrasAvisoTest {
     assertNull(sugestao(registro("b", tipo = "aplicacao"), NaturezaMovimento.GASTO))
     assertNull(sugestao(registro("b", revisar = true), NaturezaMovimento.GASTO))
     assertNull(sugestao(registro("b", estabelecimento = null), NaturezaMovimento.GASTO))
+  }
+
+  @Test
+  fun `regra do desktop vence a ultima decisao e so gera botao para gasto`() {
+    val transporte = ConfigCategoriaEntity("cat-t", "Transporte", null, "despesa", "variavel", false)
+    val entreContas = ConfigCategoriaEntity("cat-e", "Entre contas", null, "transferencia", "variavel", false)
+    val anterior = registro("a")
+    val novo = registro("b")
+    val decisao = classificado(anterior, NaturezaMovimento.GASTO).copy(categoriaId = cafe.id)
+    fun sugestao(
+      regra: ConfigRegraEntity,
+      registro: NotificationRecordEntity = novo,
+      decisoes: List<EventoDecisaoEntity> = listOf(decisao),
+    ) = RegrasAviso.sugestao(
+      registro = registro,
+      categorias = listOf(cafe, transporte, entreContas),
+      decisoes = decisoes.associateBy { it.grupoId },
+      registros = listOf(anterior, novo),
+      regras = listOf(regra),
+    )?.id
+
+    val gasto = regra("r", "*loja*", "cat-t")
+    assertEquals("cat-t", sugestao(gasto))
+    assertEquals("cat-t", sugestao(gasto.copy(natureza = null)))
+    // Receita e transferência não geram botão, nem com a decisão anterior.
+    assertNull(sugestao(gasto.copy(natureza = "receita")))
+    assertNull(sugestao(gasto.copy(natureza = null, categoriaId = "cat-e")))
+    // Sem regra que case, vale a última decisão.
+    assertEquals("cat-cafe", sugestao(gasto.copy(padrao = "*outra*")))
+    assertEquals("cat-cafe", sugestao(gasto.copy(ativa = false)))
+    // As proteções do aviso continuam valendo.
+    assertNull(sugestao(gasto, registro("c", revisar = true)))
+    assertNull(sugestao(gasto, registro("c", tipo = "aplicacao")))
+    // Grupo já decidido não recebe a sugestão da regra.
+    assertNull(sugestao(gasto, decisoes = listOf(ignorado(novo))))
   }
 
   @Test

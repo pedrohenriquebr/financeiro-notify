@@ -30,7 +30,13 @@ data class ResumoImportacao(
   val limitesCriados: Int,
   /** Já existem com o mesmo ID e algo muda; os idênticos não contam. */
   val limitesAtualizados: Int,
+  /** null = o arquivo não traz o campo e as regras do celular ficam como estão. */
+  val regrasNoArquivo: Int?,
 ) {
+  /** Ex.: "3 regras importadas". null se o arquivo não traz o campo; zero apaga as atuais. */
+  val textoRegras: String?
+    get() = regrasNoArquivo?.let { if (it == 1) "1 regra importada" else "$it regras importadas" }
+
   /** Ex.: "2 limites criados, 1 atualizado". null se o arquivo não traz limites. */
   val textoLimites: String?
     get() {
@@ -90,6 +96,7 @@ data class ResumoImportacao(
           val depois = limite.paraLinhas(antes.limite, nomesCategorias, antes.limite.criadoEmMs)
           antes.limite != depois.limite || antes.categorias.toSet() != depois.categorias.toSet()
         },
+        regrasNoArquivo = nova.regras?.size,
       )
     }
   }

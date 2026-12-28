@@ -1,5 +1,6 @@
 package com.example.domain
 
+import com.example.data.ConfigRegraEntity
 import com.example.data.EventoDecisaoEntity
 import com.example.data.NotificationRecordEntity
 
@@ -40,6 +41,30 @@ object DadosFicticios {
     revisar = revisar,
     motivosRevisaoJson = "[]",
     criadoEmMs = quandoMs,
+  )
+
+  /** Regra do desktop sem restrição de sinal, faixa ou conta. */
+  fun regra(
+    id: String,
+    padrao: String,
+    categoriaId: String,
+    tipoPadrao: String = "wildcard",
+    natureza: String? = "gasto",
+    prioridade: Int = 10,
+    ordem: Int = 0,
+  ) = ConfigRegraEntity(
+    id = id,
+    padrao = padrao,
+    tipoPadrao = tipoPadrao,
+    categoriaId = categoriaId,
+    natureza = natureza,
+    sinal = null,
+    prioridade = prioridade,
+    ativa = true,
+    minCentavos = null,
+    maxCentavos = null,
+    contaId = null,
+    ordem = ordem,
   )
 
   fun classificado(

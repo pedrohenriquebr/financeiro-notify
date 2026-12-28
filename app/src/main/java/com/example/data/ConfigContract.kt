@@ -2,14 +2,18 @@ package com.example.data
 
 import com.example.domain.EntradaLimiares
 import com.example.domain.ModoMetaDiaria
+import com.example.domain.NaturezaMovimento
+import com.example.domain.PadraoRegra
 import com.example.domain.PeriodoLimite
+import com.example.domain.TipoPadraoRegra
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /**
  * Configuração exportada pelo desktop (schemaVersion 1); o desktop testa a mesma fixture.
- * Só traz categorias, valores planejados e limites. Campos desconhecidos são ignorados e não são gravados.
+ * Só traz categorias, valores planejados, limites e regras. Campos desconhecidos são ignorados e não
+ * são gravados.
  */
 @Serializable
 data class ConfigMobileV1(
@@ -21,6 +25,8 @@ data class ConfigMobileV1(
   val metas: List<MetaConfigV1>,
   /** Opcional: arquivos gerados antes deste campo continuam válidos. */
   val limites: List<LimiteConfigV1> = emptyList(),
+  /** null = arquivo anterior a este campo: mantém as regras do celular. Lista vazia apaga todas. */
+  val regras: List<RegraConfigV1>? = null,
 )
 
 @Serializable
@@ -71,6 +77,31 @@ data class LimiteConfigV1(
   val pausado: Boolean,
 )
 
+/**
+ * Regra de categorização do desktop; ver a semântica em MotorRegras. Os campos que aceitam null não
+ * têm valor padrão: se um deles faltasse, a regra passaria a valer para mais capturas em silêncio.
+ */
+@Serializable
+data class RegraConfigV1(
+  val id: String,
+  val padrao: String,
+  /** Código de [TipoPadraoRegra]. */
+  val tipoPadrao: String,
+  val categoriaId: String,
+  /** "gasto", "receita" ou null = sem natureza sugerida. */
+  val natureza: String?,
+  /** -1 = só saída, 1 = só entrada, null = qualquer. */
+  val sinal: Int?,
+  /** A menor vence; empate segue a ordem do arquivo. */
+  val prioridade: Int,
+  val ativa: Boolean,
+  /** Faixa sobre o valor absoluto. */
+  val minCentavos: Long?,
+  val maxCentavos: Long?,
+  /** "conta-<número>", o ID da conta no retrato do desktop; null = qualquer conta. */
+  val contaId: String?,
+)
+
 /** Arquivo recusado. A mensagem é exibida ao usuário; nada foi alterado. */
 class ConfigRecusadaException(mensagem: String) : Exception(mensagem)
 
@@ -82,6 +113,11 @@ object ConfigContract {
   private val REGEX_DATA = Regex("""(\d{4})-(\d{2})-(\d{2})""")
   private val REGEX_INSTANTE =
     Regex("""(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})""")
+
+  private val REGEX_CONTA = Regex("conta-[0-9]+")
+  private val NATUREZAS_DE_REGRA =
+    setOf(null, NaturezaMovimento.GASTO.codigo, NaturezaMovimento.RECEITA.codigo)
+  private val SINAIS_DE_REGRA = setOf(null, -1, 1)
 
   private val json = Json { ignoreUnknownKeys = true }
 
@@ -126,6 +162,7 @@ object ConfigContract {
     validarOrcamento(config)
     validarMetas(config.metas)
     validarLimites(config)
+    validarRegras(config)
   }
 
   private fun validarCategorias(categorias: List<CategoriaConfigV1>) {
@@ -226,6 +263,41 @@ object ConfigContract {
       }
       exigir(it.categoriaIds.toSet().size == it.categoriaIds.size) {
         "O limite \"${it.nome}\" tem categoria repetida."
+      }
+    }
+  }
+
+  /** As mensagens citam só o ID: o padrão pode conter nome de pessoa ou de estabelecimento. */
+  private fun validarRegras(config: ConfigMobileV1) {
+    val idsCategorias = config.categorias.map { it.id }.toSet()
+    val ids = HashSet<String>()
+    config.regras.orEmpty().forEach {
+      exigir(it.id.isNotBlank()) { "Há regra sem ID." }
+      exigir(ids.add(it.id)) { "Há regras com ID repetido." }
+
+      val tipo = TipoPadraoRegra.deCodigo(it.tipoPadrao)
+        ?: recusar("A regra \"${it.id}\" tem tipo de padrão inválido.")
+      exigir(it.padrao.isNotBlank()) { "A regra \"${it.id}\" está sem padrão." }
+      exigir(PadraoRegra.compilar(tipo, it.padrao) != null) {
+        "A regra \"${it.id}\" tem uma expressão que este celular não consegue ler."
+      }
+
+      exigir(it.categoriaId in idsCategorias) {
+        "A regra \"${it.id}\" usa uma categoria que não existe no arquivo."
+      }
+      exigir(it.natureza in NATUREZAS_DE_REGRA) { "A regra \"${it.id}\" tem natureza inválida." }
+      exigir(it.sinal in SINAIS_DE_REGRA) { "A regra \"${it.id}\" tem sinal inválido." }
+
+      val min = it.minCentavos
+      val max = it.maxCentavos
+      exigir((min == null || min >= 0) && (max == null || max >= 0)) {
+        "A regra \"${it.id}\" tem faixa de valor negativa."
+      }
+      exigir(min == null || max == null || min <= max) {
+        "A regra \"${it.id}\" tem valor mínimo maior que o máximo."
+      }
+      exigir(it.contaId == null || REGEX_CONTA.matches(it.contaId)) {
+        "A regra \"${it.id}\" tem conta inválida."
       }
     }
   }

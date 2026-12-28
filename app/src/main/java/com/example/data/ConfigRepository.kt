@@ -26,6 +26,9 @@ class ConfigRepository(
 
   fun observarMetas(): Flow<List<ConfigMetaEntity>> = dao.observarMetas()
 
+  /** Inclui as inativas; quem aplica é o MotorRegras. */
+  fun observarRegras(): Flow<List<ConfigRegraEntity>> = dao.observarRegras()
+
   /** null antes da primeira importação. */
   fun observarEstado(): Flow<ConfigEstadoEntity?> = dao.observarEstado()
 
@@ -54,8 +57,9 @@ class ConfigRepository(
   }
 
   /**
-   * Troca atômica, incluindo os limites do arquivo; em caso de exceção, a configuração e os limites
-   * anteriores permanecem. Ver em [ConfigDao.trocarConfiguracao] o que acontece com cada limite.
+   * Troca atômica, incluindo os limites e as regras do arquivo; em caso de exceção, tudo o que havia
+   * antes permanece. Ver em [ConfigDao.trocarConfiguracao] o que acontece com cada limite e com as
+   * regras.
    */
   suspend fun importar(nova: ConfigMobileV1) {
     dao.trocarConfiguracao(
@@ -92,6 +96,22 @@ class ConfigRepository(
         )
       },
       limites = nova.limites,
+      regras = nova.regras?.mapIndexed { indice, regra ->
+        ConfigRegraEntity(
+          id = regra.id,
+          padrao = regra.padrao,
+          tipoPadrao = regra.tipoPadrao,
+          categoriaId = regra.categoriaId,
+          natureza = regra.natureza,
+          sinal = regra.sinal,
+          prioridade = regra.prioridade,
+          ativa = regra.ativa,
+          minCentavos = regra.minCentavos,
+          maxCentavos = regra.maxCentavos,
+          contaId = regra.contaId,
+          ordem = indice,
+        )
+      },
     )
   }
 }

@@ -79,6 +79,13 @@ O Android 15+ pode ocultar de `NotificationListenerService` conteúdos classific
 - Os alertas de limite ainda não são enviados: por enquanto, só a preferência é guardada.
 - **Ajustes** fica na engrenagem do topo.
 
+### Regras de categorização
+- As regras vêm prontas na configuração do desktop e só sugerem: nada é confirmado sozinho, e um movimento já decidido não recebe sugestão de regra. Uma regra que casa vence a última categoria usada no mesmo estabelecimento.
+- Importar a configuração troca o conjunto inteiro de regras. Um arquivo antigo, sem o campo `regras`, mantém as atuais; `"regras": []` apaga todas.
+- A regra é comparada com o estabelecimento e também com título e texto do aviso, sem diferenciar maiúsculas, mas diferenciando acentos.
+- O aviso não informa a conta, só o banco. Uma regra restrita a uma conta vale quando o banco do aviso corresponde ao banco ou ao apelido dessa conta no estado importado do desktop; sem estado importado, ela não é aplicada. Duas contas no mesmo banco não são distinguidas.
+- Regra de receita não gera "Confirmar" no aviso, que sempre grava gasto. Regra de categoria de transferência não gera atalho nem no aviso nem em Revisar.
+
 ### Bateria e execução contínua
 - Em **Ajustes → Bateria e execução em segundo plano**, desative restrições agressivas de bateria do fabricante (Samsung, Xiaomi, Motorola etc.) para evitar que o sistema encerre o listener.
 - **Forçar a parada** do app interrompe a captura até que ele seja aberto novamente.

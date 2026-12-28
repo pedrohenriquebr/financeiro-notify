@@ -129,7 +129,7 @@ private fun linhasDoResumo(resumo: ResumoImportacao): List<String> {
   ) + mudancas + listOf(
     "Itens de orçamento: ${resumo.orcamentoAntes} → ${resumo.orcamentoDepois}",
     "Metas: ${resumo.metasAntes} → ${resumo.metasDepois}",
-  ) + listOfNotNull(resumo.textoLimites)
+  ) + listOfNotNull(resumo.textoLimites, resumo.textoRegras)
 }
 
 private fun linhaDeNomes(rotulo: String, nomes: List<String>): String? {

@@ -22,8 +22,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     LimiteEntity::class,
     LimiteCategoriaEntity::class,
     AlertaLimiteEntity::class,
+    ConfigRegraEntity::class,
   ],
-  version = 7,
+  version = 8,
   exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -265,6 +266,34 @@ abstract class AppDatabase : RoomDatabase() {
       }
     }
 
+    /**
+     * v7 -> v8: só adiciona as regras de categorização do desktop, vazias.
+     * O SQL precisa corresponder a [ConfigRegraEntity].
+     */
+    val MIGRATION_7_8 = object : Migration(7, 8) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `config_regras` (
+            `id` TEXT NOT NULL,
+            `padrao` TEXT NOT NULL,
+            `tipoPadrao` TEXT NOT NULL,
+            `categoriaId` TEXT NOT NULL,
+            `natureza` TEXT,
+            `sinal` INTEGER,
+            `prioridade` INTEGER NOT NULL,
+            `ativa` INTEGER NOT NULL,
+            `minCentavos` INTEGER,
+            `maxCentavos` INTEGER,
+            `contaId` TEXT,
+            `ordem` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+      }
+    }
+
     fun criar(context: Context): AppDatabase {
       return Room.databaseBuilder(
         context.applicationContext,
@@ -278,6 +307,7 @@ abstract class AppDatabase : RoomDatabase() {
           MIGRATION_4_5,
           MIGRATION_5_6,
           MIGRATION_6_7,
+          MIGRATION_7_8,
         )
         .build()
     }
