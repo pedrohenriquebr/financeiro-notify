@@ -1,5 +1,6 @@
 package com.example.domain
 
+import com.example.data.EventoDecisaoEntity
 import com.example.data.NotificationRecordEntity
 import com.example.parser.SituacaoTransacao
 import com.example.parser.TipoTransacao
@@ -29,20 +30,48 @@ enum class MotivoForaDaSoma {
   MOEDA_NAO_BRL,
   MARCADA_PARA_REVISAO,
   AVISO_REPETIDO,
+
+  /** O usuário mandou ignorar. */
+  IGNORADA,
+
+  /** Dinheiro que só mudou de lugar, ou fatura cujas compras já foram contadas. */
+  NATUREZA_NAO_SOMA,
+
+  /** Gasto em aviso de entrada, ou receita em aviso de saída: precisa ser corrigido. */
+  NATUREZA_INCOMPATIVEL,
 }
 
 /** Captura do mês; [motivosForaDaSoma] vazio significa que entrou nos totais. */
 data class Movimento(
   val registro: NotificationRecordEntity,
   val motivosForaDaSoma: List<MotivoForaDaSoma>,
+  /** Decisão vigente do grupo do aviso; null quando não há. */
+  val decisao: EventoDecisaoEntity? = null,
 ) {
   val somado: Boolean get() = motivosForaDaSoma.isEmpty()
-  val aplicacao: Boolean get() = registro.tipo == TipoTransacao.APLICACAO.codigo
+  val natureza: NaturezaMovimento? get() = NaturezaMovimento.deCodigo(decisao?.natureza)
+
+  /** Somada à parte. Deixa de ser aplicação se o usuário disse que é gasto ou receita. */
+  val aplicacao: Boolean
+    get() = registro.tipo == TipoTransacao.APLICACAO.codigo &&
+      natureza != NaturezaMovimento.GASTO &&
+      natureza != NaturezaMovimento.RECEITA
+
+  /** Abate as saídas. Deixa de ser estorno se o usuário disse que é receita. */
+  val estorno: Boolean
+    get() = registro.tipo == TipoTransacao.ESTORNO.codigo && natureza != NaturezaMovimento.RECEITA
 }
 
 /**
  * Prévia do mês a partir das notificações, sem conciliação com extrato.
  * Valores em centavos; Kotlin puro, sem APIs do Android.
+ *
+ * Efeito da decisão vigente nos totais:
+ * - gasto e receita somam no sentido do sinal do aviso; se a natureza não combina com o sinal, o
+ *   movimento sai da soma com motivo próprio, em vez de inverter o valor;
+ * - transferência própria, pagamento de fatura, reserva, contas a pagar e ignorado não somam;
+ * - aplicação confirmada como reserva ou contas a pagar continua na linha de aplicações;
+ * - a decisão nunca põe na soma o que o próprio aviso já impedia (sem valor, em revisão etc.).
  */
 data class ResumoMovimentos(
   val movimentos: List<Movimento>,
@@ -64,17 +93,21 @@ data class ResumoMovimentos(
      */
     const val CONTEXTO_ANTERIOR_MS = 60L * 60L * 1000L
 
+    private val ORDEM_CRONOLOGICA =
+      compareBy<NotificationRecordEntity>({ it.quandoMs }, { it.criadoEmMs })
+
     /**
      * [registros] pode incluir capturas anteriores ao [periodo]: servem apenas para reconhecer
      * repetições e não aparecem na lista nem nos totais.
+     *
+     * [decisoes] é o mapa de [DecisoesVigentes.derivar], por [GrupoAvisos.grupoId].
      */
     fun calcular(
       registros: List<NotificationRecordEntity>,
       periodo: PeriodoMes,
+      decisoes: Map<String, EventoDecisaoEntity> = emptyMap(),
     ): ResumoMovimentos {
-      // Só avisos elegíveis disputam a repetição: uma versão inicial em revisão não pode
-      // tirar da soma a atualização efetivada que veio depois.
-      val repetidos = idsRepetidos(registros.filter { motivosDoRegistro(it).isEmpty() })
+      val repetidos = idsRepetidos(registros)
 
       val movimentos = registros
         .filter { it.quandoMs in periodo }
@@ -83,12 +116,13 @@ data class ResumoMovimentos(
             .thenByDescending { it.criadoEmMs }
         )
         .map { registro ->
+          val decisao = decisoes[GrupoAvisos.grupoId(registro)]
           val motivos = if (registro.id in repetidos) {
             listOf(MotivoForaDaSoma.AVISO_REPETIDO)
           } else {
-            motivosDoRegistro(registro)
+            motivosDoRegistro(registro) + listOfNotNull(motivoDaDecisao(registro, decisao))
           }
-          Movimento(registro = registro, motivosForaDaSoma = motivos)
+          Movimento(registro = registro, motivosForaDaSoma = motivos, decisao = decisao)
         }
 
       var entradas = 0L
@@ -101,7 +135,7 @@ data class ResumoMovimentos(
         val valor = registro.valorCentavos ?: continue
         when {
           movimento.aplicacao -> aplicacoes += valor
-          registro.tipo == TipoTransacao.ESTORNO.codigo -> estornos += valor
+          movimento.estorno -> estornos += valor
           registro.sinal == 1 -> entradas += valor
           else -> saidasBrutas += valor
         }
@@ -116,7 +150,51 @@ data class ResumoMovimentos(
       )
     }
 
-    private fun motivosDoRegistro(registro: NotificationRecordEntity): List<MotivoForaDaSoma> =
+    /**
+     * Avisos que contam como movimento: elegíveis e não repetidos, em ordem cronológica.
+     * Não considera decisões. É a mesma regra dos totais, usada também por [Pendencias].
+     */
+    internal fun avisosContados(
+      registros: List<NotificationRecordEntity>,
+    ): List<NotificationRecordEntity> {
+      val repetidos = idsRepetidos(registros)
+      return registros
+        .filter { motivosDoRegistro(it).isEmpty() && it.id !in repetidos }
+        .sortedWith(ORDEM_CRONOLOGICA)
+    }
+
+    /**
+     * Gasto pede aviso de saída e receita pede aviso de entrada. O estorno é a exceção: entra na
+     * conta, mas pode ser gasto, porque devolve um gasto anterior. Sem sinal, nada a comparar.
+     */
+    fun naturezaCombinaComSinal(
+      registro: NotificationRecordEntity,
+      natureza: NaturezaMovimento,
+    ): Boolean = when (natureza) {
+      NaturezaMovimento.GASTO ->
+        registro.sinal != 1 || registro.tipo == TipoTransacao.ESTORNO.codigo
+      NaturezaMovimento.RECEITA -> registro.sinal != -1
+      else -> true
+    }
+
+    private fun motivoDaDecisao(
+      registro: NotificationRecordEntity,
+      decisao: EventoDecisaoEntity?,
+    ): MotivoForaDaSoma? {
+      if (decisao?.tipo == TipoEventoDecisao.IGNORADO.codigo) return MotivoForaDaSoma.IGNORADA
+      val natureza = NaturezaMovimento.deCodigo(decisao?.natureza) ?: return null
+      return when (natureza) {
+        NaturezaMovimento.GASTO, NaturezaMovimento.RECEITA ->
+          MotivoForaDaSoma.NATUREZA_INCOMPATIVEL.takeIf { !naturezaCombinaComSinal(registro, natureza) }
+        NaturezaMovimento.RESERVA, NaturezaMovimento.CONTAS_A_PAGAR ->
+          MotivoForaDaSoma.NATUREZA_NAO_SOMA.takeIf { registro.tipo != TipoTransacao.APLICACAO.codigo }
+        NaturezaMovimento.TRANSFERENCIA_PROPRIA, NaturezaMovimento.PAGAMENTO_FATURA ->
+          MotivoForaDaSoma.NATUREZA_NAO_SOMA
+      }
+    }
+
+    /** Motivos que vêm do próprio aviso, sem olhar repetição nem decisão. */
+    internal fun motivosDoRegistro(registro: NotificationRecordEntity): List<MotivoForaDaSoma> =
       buildList {
         if (registro.situacao != SituacaoTransacao.EFETIVADA.codigo) add(MotivoForaDaSoma.NAO_EFETIVADA)
         if (registro.valorCentavos == null) add(MotivoForaDaSoma.SEM_VALOR)
@@ -129,16 +207,20 @@ data class ResumoMovimentos(
      * Mesma chaveNotificacao, valor e sinal em até 10 minutos do aviso contado é repetição.
      * A janela parte do último aviso contado, não do último repetido, para que uma sequência
      * longa não seja engolida inteira. conteudoHash não entra: compras iguais podem ser reais.
+     *
+     * Só avisos elegíveis disputam a repetição: uma versão inicial em revisão não pode tirar da
+     * soma a atualização efetivada que veio depois.
      */
-    private fun idsRepetidos(elegiveis: List<NotificationRecordEntity>): Set<String> {
+    private fun idsRepetidos(registros: List<NotificationRecordEntity>): Set<String> {
       val repetidos = mutableSetOf<String>()
-      elegiveis
+      registros
+        .filter { motivosDoRegistro(it).isEmpty() }
         .groupBy { Triple(it.chaveNotificacao, it.valorCentavos, it.sinal) }
         .values
         .forEach { grupo ->
           var ultimoContadoMs: Long? = null
           grupo
-            .sortedWith(compareBy({ it.quandoMs }, { it.criadoEmMs }))
+            .sortedWith(ORDEM_CRONOLOGICA)
             .forEach { registro ->
               val anterior = ultimoContadoMs
               if (anterior != null && registro.quandoMs - anterior <= JANELA_REPETICAO_MS) {

@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -457,7 +459,7 @@ private fun MetricPill(
 }
 
 @Composable
-private fun InfoRow(label: String, value: String) {
+internal fun InfoRow(label: String, value: String) {
   Row(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -482,11 +484,21 @@ internal fun CaptureItemCard(
   record: NotificationRecordEntity,
   showSensitive: Boolean,
   nota: String? = null,
+  classificacao: String? = null,
+  onClick: (() -> Unit)? = null,
 ) {
+  val toque = if (onClick != null) {
+    Modifier
+      .clip(CardDefaults.shape)
+      .clickable(onClickLabel = "Abrir detalhe", onClick = onClick)
+  } else {
+    Modifier
+  }
   Card(
     modifier = Modifier
       .fillMaxWidth()
-      .testTag("capture_item_card"),
+      .testTag("capture_item_card")
+      .then(toque),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
   ) {
     Column(
@@ -563,6 +575,14 @@ internal fun CaptureItemCard(
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
+      if (classificacao != null) {
+        Text(
+          text = classificacao,
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
       if (nota != null) {
         Text(
           text = nota,

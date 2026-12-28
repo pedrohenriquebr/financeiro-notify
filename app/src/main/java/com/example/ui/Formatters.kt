@@ -1,6 +1,9 @@
 package com.example.ui
 
+import com.example.data.EventoDecisaoEntity
 import com.example.domain.MotivoForaDaSoma
+import com.example.domain.NaturezaMovimento
+import com.example.domain.TipoEventoDecisao
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -69,7 +72,29 @@ object UiFormatters {
       MotivoForaDaSoma.MOEDA_NAO_BRL -> "moeda estrangeira ou não identificada"
       MotivoForaDaSoma.MARCADA_PARA_REVISAO -> "marcada para revisão"
       MotivoForaDaSoma.AVISO_REPETIDO -> "aviso repetido, já contado"
+      MotivoForaDaSoma.IGNORADA -> "ignorado por você"
+      MotivoForaDaSoma.NATUREZA_NAO_SOMA -> "não é gasto nem receita"
+      MotivoForaDaSoma.NATUREZA_INCOMPATIVEL ->
+        "a classificação não combina com a direção do aviso; corrija"
     }
+  }
+
+  fun rotuloNatureza(natureza: NaturezaMovimento): String {
+    return when (natureza) {
+      NaturezaMovimento.GASTO -> "Gasto"
+      NaturezaMovimento.RECEITA -> "Receita"
+      NaturezaMovimento.TRANSFERENCIA_PROPRIA -> "Entre minhas contas"
+      NaturezaMovimento.PAGAMENTO_FATURA -> "Pagamento de fatura"
+      NaturezaMovimento.RESERVA -> "Guardado na reserva"
+      NaturezaMovimento.CONTAS_A_PAGAR -> "Guardado para contas a pagar"
+    }
+  }
+
+  /** Ex.: "Gasto · Café" ou "Ignorado". O nome da categoria é o do momento da decisão. */
+  fun rotuloDecisao(decisao: EventoDecisaoEntity): String {
+    if (decisao.tipo == TipoEventoDecisao.IGNORADO.codigo) return "Ignorado"
+    val natureza = NaturezaMovimento.deCodigo(decisao.natureza)?.let(::rotuloNatureza)
+    return listOfNotNull(natureza ?: "Classificado", decisao.categoriaNome).joinToString(" · ")
   }
 
   fun rotuloBanco(slug: String): String {

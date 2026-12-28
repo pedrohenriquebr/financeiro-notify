@@ -20,18 +20,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -42,25 +49,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.listener.NotificationAccessHelper
 import com.example.ui.AppViewModel
+import com.example.ui.DetalheScreen
 import com.example.ui.MainScreen
 import com.example.ui.MovimentosScreen
 import com.example.ui.MovimentosViewModel
+import com.example.ui.RevisarScreen
+import com.example.ui.RevisarViewModel
 import com.example.ui.SettingsScreen
 import com.example.ui.UiEvent
 import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.flow.collectLatest
 
-private enum class AppTab(val label: String) {
-  HOME("Principal"),
-  MOVIMENTOS("Movimentos"),
-  SETTINGS("Ajustes"),
+/** [tag] completa os testTags nav_* (barra inferior) e rail_* (trilho lateral). */
+private enum class AppTab(val label: String, val icone: ImageVector, val tag: String) {
+  HOME("Principal", Icons.Rounded.Home, "home"),
+  MOVIMENTOS("Movimentos", Icons.Rounded.SwapVert, "movimentos"),
+  REVISAR("Revisar", Icons.Rounded.TaskAlt, "revisar"),
+  SETTINGS("Ajustes", Icons.Rounded.Settings, "settings"),
 }
 
 class MainActivity : ComponentActivity() {
@@ -84,9 +100,23 @@ class MainActivity : ComponentActivity() {
           factory = AppViewModel.Factory(app.container)
         )
         val movimentosVm: MovimentosViewModel = viewModel(
-          factory = MovimentosViewModel.Factory(app.container.dao)
+          factory = MovimentosViewModel.Factory(
+            dao = app.container.dao,
+            decisoesRepository = app.container.decisoesRepository,
+          )
         )
-        FinanceiroRootScreen(viewModel = vm, movimentosViewModel = movimentosVm)
+        val revisarVm: RevisarViewModel = viewModel(
+          factory = RevisarViewModel.Factory(
+            dao = app.container.dao,
+            decisoesRepository = app.container.decisoesRepository,
+            configRepository = app.container.configRepository,
+          )
+        )
+        FinanceiroRootScreen(
+          viewModel = vm,
+          movimentosViewModel = movimentosVm,
+          revisarViewModel = revisarVm,
+        )
       }
     }
   }
@@ -101,16 +131,41 @@ class MainActivity : ComponentActivity() {
   }
 }
 
+@Composable
+private fun IconeDaAba(aba: AppTab, pendencias: Int) {
+  BadgedBox(
+    badge = {
+      if (aba == AppTab.REVISAR && pendencias > 0) {
+        Badge(
+          modifier = Modifier.semantics { contentDescription = "$pendencias para revisar" },
+        ) {
+          Text(if (pendencias > 99) "99+" else pendencias.toString())
+        }
+      }
+    },
+  ) {
+    Icon(aba.icone, contentDescription = aba.label)
+  }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FinanceiroRootScreen(
   viewModel: AppViewModel,
   movimentosViewModel: MovimentosViewModel,
+  revisarViewModel: RevisarViewModel,
 ) {
   val context = LocalContext.current
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val revisarState by revisarViewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   var currentTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
+  // Detalhe é uma tela secundária: abre por cima da aba e fecha com Voltar ou ao trocar de aba.
+  var detalheId by rememberSaveable { mutableStateOf<String?>(null) }
+  val abrirAba: (AppTab) -> Unit = { aba ->
+    detalheId = null
+    currentTab = aba
+  }
 
   val authLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -149,7 +204,26 @@ private fun FinanceiroRootScreen(
     )
   }
 
-  if (currentTab != AppTab.HOME) {
+  LaunchedEffect(detalheId) { revisarViewModel.abrirDetalhe(detalheId) }
+
+  // Uma decisão nova substitui o aviso da anterior; as antigas se desfazem pelo Detalhe.
+  LaunchedEffect(Unit) {
+    revisarViewModel.avisos.collectLatest { aviso ->
+      val registro = aviso.desfazer
+      val resultado = snackbarHostState.showSnackbar(
+        message = aviso.mensagem,
+        actionLabel = if (registro != null) "Desfazer" else null,
+        duration = if (registro != null) SnackbarDuration.Long else SnackbarDuration.Short,
+      )
+      if (registro != null && resultado == SnackbarResult.ActionPerformed) {
+        revisarViewModel.desfazer(registro)
+      }
+    }
+  }
+
+  if (detalheId != null) {
+    BackHandler { detalheId = null }
+  } else if (currentTab != AppTab.HOME) {
     BackHandler { currentTab = AppTab.HOME }
   }
 
@@ -161,40 +235,38 @@ private fun FinanceiroRootScreen(
         TopAppBar(
           title = {
             Text(
-              text = if (currentTab == AppTab.HOME) {
-                stringResource(R.string.app_name)
-              } else {
-                currentTab.label
+              text = when {
+                detalheId != null -> "Detalhe"
+                currentTab == AppTab.HOME -> stringResource(R.string.app_name)
+                else -> currentTab.label
               }
             )
-          }
+          },
+          navigationIcon = {
+            if (detalheId != null) {
+              IconButton(
+                onClick = { detalheId = null },
+                modifier = Modifier.testTag("fechar_detalhe_button"),
+              ) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
+              }
+            }
+          },
         )
       },
       snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
       bottomBar = {
         if (!useRail) {
           NavigationBar {
-            NavigationBarItem(
-              selected = currentTab == AppTab.HOME,
-              onClick = { currentTab = AppTab.HOME },
-              icon = { Icon(Icons.Rounded.Home, contentDescription = "Principal") },
-              label = { Text(AppTab.HOME.label) },
-              modifier = Modifier.testTag("nav_home"),
-            )
-            NavigationBarItem(
-              selected = currentTab == AppTab.MOVIMENTOS,
-              onClick = { currentTab = AppTab.MOVIMENTOS },
-              icon = { Icon(Icons.Rounded.SwapVert, contentDescription = "Movimentos") },
-              label = { Text(AppTab.MOVIMENTOS.label) },
-              modifier = Modifier.testTag("nav_movimentos"),
-            )
-            NavigationBarItem(
-              selected = currentTab == AppTab.SETTINGS,
-              onClick = { currentTab = AppTab.SETTINGS },
-              icon = { Icon(Icons.Rounded.Settings, contentDescription = "Ajustes") },
-              label = { Text(AppTab.SETTINGS.label) },
-              modifier = Modifier.testTag("nav_settings"),
-            )
+            AppTab.entries.forEach { aba ->
+              NavigationBarItem(
+                selected = currentTab == aba,
+                onClick = { abrirAba(aba) },
+                icon = { IconeDaAba(aba, revisarState.total) },
+                label = { Text(aba.label) },
+                modifier = Modifier.testTag("nav_${aba.tag}"),
+              )
+            }
           }
         }
       },
@@ -206,31 +278,29 @@ private fun FinanceiroRootScreen(
       ) {
         if (useRail) {
           NavigationRail {
-            NavigationRailItem(
-              selected = currentTab == AppTab.HOME,
-              onClick = { currentTab = AppTab.HOME },
-              icon = { Icon(Icons.Rounded.Home, contentDescription = "Principal") },
-              label = { Text(AppTab.HOME.label) },
-              modifier = Modifier.testTag("rail_home"),
-            )
-            NavigationRailItem(
-              selected = currentTab == AppTab.MOVIMENTOS,
-              onClick = { currentTab = AppTab.MOVIMENTOS },
-              icon = { Icon(Icons.Rounded.SwapVert, contentDescription = "Movimentos") },
-              label = { Text(AppTab.MOVIMENTOS.label) },
-              modifier = Modifier.testTag("rail_movimentos"),
-            )
-            NavigationRailItem(
-              selected = currentTab == AppTab.SETTINGS,
-              onClick = { currentTab = AppTab.SETTINGS },
-              icon = { Icon(Icons.Rounded.Settings, contentDescription = "Ajustes") },
-              label = { Text(AppTab.SETTINGS.label) },
-              modifier = Modifier.testTag("rail_settings"),
-            )
+            AppTab.entries.forEach { aba ->
+              NavigationRailItem(
+                selected = currentTab == aba,
+                onClick = { abrirAba(aba) },
+                icon = { IconeDaAba(aba, revisarState.total) },
+                label = { Text(aba.label) },
+                modifier = Modifier.testTag("rail_${aba.tag}"),
+              )
+            }
           }
         }
 
-        when (currentTab) {
+        if (detalheId != null) {
+          val detalheState by revisarViewModel.detalheState.collectAsStateWithLifecycle()
+          DetalheScreen(
+            state = detalheState,
+            showSensitive = state.showSensitiveValues,
+            onToggleSensitive = viewModel::toggleSensitiveVisibility,
+            onConfirmar = revisarViewModel::confirmar,
+            onIgnorar = revisarViewModel::ignorar,
+            onDesfazer = revisarViewModel::desfazer,
+          )
+        } else when (currentTab) {
           AppTab.HOME -> MainScreen(
             state = state,
             onOpenNotificationSettings = {
@@ -262,8 +332,19 @@ private fun FinanceiroRootScreen(
               onMesAnterior = movimentosViewModel::mesAnterior,
               onProximoMes = movimentosViewModel::proximoMes,
               onToggleSensitive = viewModel::toggleSensitiveVisibility,
+              onAbrirDetalhe = { detalheId = it },
             )
           }
+
+          AppTab.REVISAR -> RevisarScreen(
+            state = revisarState,
+            showSensitive = state.showSensitiveValues,
+            onToggleSensitive = viewModel::toggleSensitiveVisibility,
+            onConfirmar = revisarViewModel::confirmar,
+            onIgnorar = revisarViewModel::ignorar,
+            onDecidirDepois = revisarViewModel::decidirDepois,
+            onAbrirDetalhe = { detalheId = it },
+          )
 
           AppTab.SETTINGS -> SettingsScreen(
             state = state,
