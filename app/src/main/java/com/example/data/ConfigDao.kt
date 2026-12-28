@@ -5,14 +5,17 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
-/** Conteúdo completo das tabelas config_*, lido de uma vez. */
+/** Conteúdo completo das tabelas config_* e os limites do celular, lidos de uma vez. */
 data class ConfigLocal(
   val estado: ConfigEstadoEntity?,
   val categorias: List<ConfigCategoriaEntity>,
   val orcamento: List<ConfigOrcamentoEntity>,
   val metas: List<ConfigMetaEntity>,
+  /** Manuais e importados. */
+  val limites: List<LimiteComCategorias> = emptyList(),
 )
 
 /** Escrita somente por [trocarConfiguracao]; os métodos de apagar e inserir existem só para ela. */
@@ -44,18 +47,26 @@ interface ConfigDao {
   suspend fun listarMetas(): List<ConfigMetaEntity>
 
   @Transaction
+  @Query("SELECT * FROM limites ORDER BY criadoEmMs, id")
+  suspend fun listarLimites(): List<LimiteComCategorias>
+
+  @Transaction
   suspend fun lerConfiguracao(): ConfigLocal {
     return ConfigLocal(
       estado = buscarEstado(),
       categorias = listarCategorias(),
       orcamento = listarOrcamento(),
       metas = listarMetas(),
+      limites = listarLimites(),
     )
   }
 
   /**
    * Troca tudo numa única transação: qualquer exceção mantém a configuração anterior.
    * A versão é conferida de novo aqui porque pode ter mudado desde a prévia.
+   *
+   * Os [limites] do arquivo são criados ou atualizados pelo ID, nunca trocados em bloco: limites
+   * que não estão no arquivo, manuais ou importados antes, ficam como estão.
    */
   @Transaction
   suspend fun trocarConfiguracao(
@@ -63,6 +74,7 @@ interface ConfigDao {
     categorias: List<ConfigCategoriaEntity>,
     orcamento: List<ConfigOrcamentoEntity>,
     metas: List<ConfigMetaEntity>,
+    limites: List<LimiteConfigV1> = emptyList(),
   ) {
     ConfigContract.exigirVersaoMaisNova(
       nova = estado.configVersao,
@@ -76,6 +88,19 @@ interface ConfigDao {
     inserirOrcamento(orcamento)
     inserirMetas(metas)
     inserirEstado(estado)
+
+    val limitesAtuais = listarLimites().associateBy { it.limite.id }
+    val nomesCategorias = categorias.associate { it.id to it.nome }
+    limites.forEach {
+      val linhas = it.paraLinhas(
+        atual = limitesAtuais[it.id]?.limite,
+        nomesCategorias = nomesCategorias,
+        agoraMs = estado.importadoEmMs,
+      )
+      if (atualizarLimite(linhas.limite) == 0) inserirLimite(linhas.limite)
+      apagarCategoriasDoLimite(it.id)
+      inserirCategoriasDoLimite(linhas.categorias)
+    }
   }
 
   @Query("DELETE FROM config_categorias")
@@ -101,4 +126,16 @@ interface ConfigDao {
 
   @Insert(onConflict = OnConflictStrategy.ABORT)
   suspend fun inserirEstado(estado: ConfigEstadoEntity)
+
+  @Update
+  suspend fun atualizarLimite(limite: LimiteEntity): Int
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  suspend fun inserirLimite(limite: LimiteEntity)
+
+  @Query("DELETE FROM limite_categorias WHERE limiteId = :limiteId")
+  suspend fun apagarCategoriasDoLimite(limiteId: String)
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  suspend fun inserirCategoriasDoLimite(categorias: List<LimiteCategoriaEntity>)
 }

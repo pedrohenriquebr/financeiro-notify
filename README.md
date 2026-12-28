@@ -69,7 +69,8 @@ O Android 15+ pode ocultar de `NotificationListenerService` conteúdos classific
 - Entre 22h e 8h, o aviso chega sem som.
 
 ### Limites
-- A aba **Limites** acompanha gastos por dia, semana (segunda a domingo) ou mês. Os limites existem só no celular: não vão para o Drive nem mudam o desktop.
+- A aba **Limites** acompanha gastos por dia, semana (segunda a domingo) ou mês. Eles podem ser criados no celular ou vir prontos na configuração do desktop; nada do celular vai para o Drive nem muda o desktop.
+- Importar a configuração de novo sobrescreve os limites que estão no arquivo, inclusive edições feitas no celular. Os que não estão no arquivo ficam como estão.
 - Conta apenas gasto confirmado, pela data da compra; estornos abatem. O que falta classificar aparece à parte, como "a revisar". As transações oficiais não somam nos limites, mas um gasto já classificado continua contando mesmo depois de aparecer no extrato importado.
 - Sem categoria escolhida, o limite conta qualquer gasto. Escolher um grupo inclui as categorias abaixo dele.
 - **Dia a dia** é um modelo de limite mensal com meta para hoje: (limite − gasto até ontem) ÷ dias restantes, com teto ajustável.

@@ -2,6 +2,7 @@ package com.example.domain
 
 import com.example.data.ConfigLocal
 import com.example.data.ConfigMobileV1
+import com.example.data.paraLinhas
 
 data class CategoriaRenomeada(val de: String, val para: String)
 
@@ -25,7 +26,26 @@ data class ResumoImportacao(
   val orcamentoDepois: Int,
   val metasAntes: Int,
   val metasDepois: Int,
+  val limitesNoArquivo: Int,
+  val limitesCriados: Int,
+  /** Já existem com o mesmo ID e algo muda; os idênticos não contam. */
+  val limitesAtualizados: Int,
 ) {
+  /** Ex.: "2 limites criados, 1 atualizado". null se o arquivo não traz limites. */
+  val textoLimites: String?
+    get() {
+      if (limitesNoArquivo == 0) return null
+      return listOf(limitesCriados to "criado", limitesAtualizados to "atualizado")
+        .filter { (total, _) -> total > 0 }
+        .mapIndexed { indice, (total, acao) ->
+          val plural = if (total == 1) "" else "s"
+          val substantivo = if (indice == 0) " limite$plural" else ""
+          "$total$substantivo $acao$plural"
+        }
+        .joinToString()
+        .ifEmpty { "Nenhuma mudança nos limites." }
+    }
+
   companion object {
     /** Compara sempre pelo ID da categoria, nunca pelo nome. */
     fun calcular(atual: ConfigLocal, nova: ConfigMobileV1): ResumoImportacao {
@@ -34,6 +54,9 @@ data class ResumoImportacao(
       val comuns = nova.categorias.mapNotNull { depois ->
         atuais[depois.id]?.let { antes -> antes to depois }
       }
+
+      val limitesAtuais = atual.limites.associateBy { it.limite.id }
+      val nomesCategorias = nova.categorias.associate { it.id to it.nome }
 
       return ResumoImportacao(
         versaoAtual = atual.estado?.configVersao,
@@ -60,6 +83,13 @@ data class ResumoImportacao(
         orcamentoDepois = nova.orcamento.size,
         metasAntes = atual.metas.size,
         metasDepois = nova.metas.size,
+        limitesNoArquivo = nova.limites.size,
+        limitesCriados = nova.limites.count { it.id !in limitesAtuais },
+        limitesAtualizados = nova.limites.count { limite ->
+          val antes = limitesAtuais[limite.id] ?: return@count false
+          val depois = limite.paraLinhas(antes.limite, nomesCategorias, antes.limite.criadoEmMs)
+          antes.limite != depois.limite || antes.categorias.toSet() != depois.categorias.toSet()
+        },
       )
     }
   }

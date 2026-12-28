@@ -5,7 +5,10 @@ import android.net.Uri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.domain.FormularioLimite
+import com.example.domain.Limite
 import com.example.domain.NaturezaMovimento
+import com.example.domain.OrigemLimite
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +40,7 @@ class ConfigRepositoryRoomTest {
   private lateinit var decisoes: DecisoesRepository
   private lateinit var repository: ConfigRepository
   private lateinit var importador: ConfigImportador
+  private lateinit var limitesRepository: LimitesRepository
 
   @Before
   fun setUp() {
@@ -55,6 +59,7 @@ class ConfigRepositoryRoomTest {
     decisoes = DecisoesRepository(db.decisoesDao(), prefs, nowProvider = { AGORA })
     repository = ConfigRepository(db.configDao(), db.decisoesDao(), decisoes, nowProvider = { AGORA })
     importador = ConfigImportador(context.contentResolver, repository)
+    limitesRepository = LimitesRepository(db.limitesDao(), nowProvider = { AGORA })
   }
 
   @After
@@ -142,6 +147,150 @@ class ConfigRepositoryRoomTest {
   }
 
   @Test
+  fun `importacao cria o limite pronto com alertas`() = runTest {
+    val previa = importador.preparar(arquivo(ConfigFixture.texto()))
+    assertEquals("1 limite criado", previa.resumo.textoLimites)
+    assertEquals(emptyList<Limite>(), limites())
+
+    repository.importar(previa.config)
+
+    val esperado = LimiteEntity(
+      id = "limite-comida-fora",
+      nome = "Comida fora",
+      periodo = "semanal",
+      valorCentavos = 10_000L,
+      alertas = true,
+      limiares = "80,100",
+      modoMeta = "nenhuma",
+      metaFixaCentavos = null,
+      tetoMetaCentesimos = 150,
+      ativo = true,
+      metaDesktopId = null,
+      prazoMeta = null,
+      criadoEmMs = AGORA,
+      origem = "importado",
+    )
+    val categoria = LimiteCategoriaEntity(
+      limiteId = "limite-comida-fora",
+      categoriaId = "11111111-1111-4111-8111-111111111111",
+      categoriaNome = "Alimentação",
+    )
+    assertEquals(
+      listOf(LimiteComCategorias(esperado, listOf(categoria))),
+      db.configDao().listarLimites(),
+    )
+  }
+
+  @Test
+  fun `reimportar atualiza pelo ID sem duplicar`() = runTest {
+    val fixture = importarFixture()
+    val original = db.configDao().listarLimites().single()
+    val cafe = fixture.categorias.first { it.nome == "Café" }
+    val igual = fixture.copy(configVersao = 13L)
+    assertEquals("Nenhuma mudança nos limites.", repository.resumir(igual).textoLimites)
+
+    val nova = igual.copy(
+      limites = listOf(
+        LimiteConfigV1(
+          id = "limite-comida-fora",
+          nome = "Nome novo",
+          periodo = "mensal",
+          valorCentavos = 20_000L,
+          categoriaIds = listOf(cafe.id),
+          alertas = false,
+          limiares = listOf(50),
+          modoMeta = "fixa",
+          metaFixaCentavos = 700L,
+          tetoMetaCentesimos = null,
+          pausado = true,
+        ),
+      ),
+    )
+    assertEquals("1 limite atualizado", repository.resumir(nova).textoLimites)
+    repository.importar(nova)
+
+    val esperado = original.limite.copy(
+      nome = "Nome novo",
+      periodo = "mensal",
+      valorCentavos = 20_000L,
+      alertas = false,
+      limiares = "50",
+      modoMeta = "fixa",
+      metaFixaCentavos = 700L,
+      tetoMetaCentesimos = null,
+      ativo = false,
+    )
+    val categoria = LimiteCategoriaEntity("limite-comida-fora", cafe.id, "Café")
+    assertEquals(
+      listOf(LimiteComCategorias(esperado, listOf(categoria))),
+      db.configDao().listarLimites(),
+    )
+  }
+
+  @Test
+  fun `importacao preserva os limites manuais`() = runTest {
+    // Mesmo nome do limite do arquivo: só o ID identifica.
+    limitesRepository.salvar(FormularioLimite(nome = "Comida fora", valor = "50,00"))
+    val manual = limites().single()
+    assertEquals(OrigemLimite.MANUAL, manual.origem)
+
+    importarFixture()
+
+    val depois = limites()
+    assertEquals(2, depois.size)
+    assertEquals(manual, depois.single { it.id == manual.id })
+  }
+
+  @Test
+  fun `limite importado que sumiu do arquivo e mantido`() = runTest {
+    val fixture = importarFixture()
+    val antes = limites()
+    assertEquals(1, antes.size)
+
+    val semLimites = fixture.copy(configVersao = 13L, limites = emptyList())
+    assertNull(repository.resumir(semLimites).textoLimites)
+    repository.importar(semLimites)
+
+    assertEquals(antes, limites())
+  }
+
+  @Test
+  fun `edicao no celular mantem a origem e a proxima importacao sobrescreve`() = runTest {
+    val fixture = importarFixture()
+    val importado = limites().single()
+
+    limitesRepository.salvar(FormularioLimite.de(importado).copy(valor = "300,00"))
+    val editado = limites().single()
+    assertEquals(30_000L, editado.valorCentavos)
+    assertEquals(OrigemLimite.IMPORTADO, editado.origem)
+
+    val nova = fixture.copy(configVersao = 13L)
+    assertEquals("1 limite atualizado", repository.resumir(nova).textoLimites)
+    repository.importar(nova)
+    assertEquals(importado, limites().single())
+  }
+
+  @Test
+  fun `falha ao gravar limite desfaz a importacao inteira`() = runTest {
+    val fixture = importarFixture()
+    val anterior = db.configDao().lerConfiguracao()
+
+    // Categoria inexistente, sem passar pela validação: falha depois de gravar o primeiro limite.
+    val limite = fixture.limites.single()
+    val comFalha = fixture.copy(
+      configVersao = 13L,
+      limites = listOf(
+        limite.copy(valorCentavos = 1L),
+        limite.copy(id = "limite-com-falha", categoriaIds = listOf("x")),
+      ),
+    )
+    val erro = runCatching { repository.importar(comFalha) }.exceptionOrNull()
+
+    assertNotNull(erro)
+    assertEquals(anterior, db.configDao().lerConfiguracao())
+  }
+
+  @Test
   fun `sugestao e recentes usam as decisoes gravadas`() = runTest {
     val config = importarFixture()
     val cafe = config.categorias.first { it.nome == "Café" }
@@ -159,6 +308,8 @@ class ConfigRepositoryRoomTest {
     assertNull(repository.observarSugestao("Outra loja").first())
     assertEquals(listOf(cafe.id), repository.observarRecentes().first().map { it.id })
   }
+
+  private suspend fun limites(): List<Limite> = limitesRepository.observarLimites().first()
 
   private suspend fun importarFixture(): ConfigMobileV1 {
     val config = ConfigContract.interpretar(ConfigFixture.texto())

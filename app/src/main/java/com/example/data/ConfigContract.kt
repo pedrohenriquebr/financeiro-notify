@@ -1,12 +1,15 @@
 package com.example.data
 
+import com.example.domain.EntradaLimiares
+import com.example.domain.ModoMetaDiaria
+import com.example.domain.PeriodoLimite
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /**
  * Configuração exportada pelo desktop (schemaVersion 1); o desktop testa a mesma fixture.
- * Só traz categorias e valores planejados. Campos desconhecidos são ignorados e não são gravados.
+ * Só traz categorias, valores planejados e limites. Campos desconhecidos são ignorados e não são gravados.
  */
 @Serializable
 data class ConfigMobileV1(
@@ -16,6 +19,8 @@ data class ConfigMobileV1(
   val categorias: List<CategoriaConfigV1>,
   val orcamento: List<OrcamentoConfigV1>,
   val metas: List<MetaConfigV1>,
+  /** Opcional: arquivos gerados antes deste campo continuam válidos. */
+  val limites: List<LimiteConfigV1> = emptyList(),
 )
 
 @Serializable
@@ -43,6 +48,27 @@ data class MetaConfigV1(
   val nome: String,
   val alvoCentavos: Long,
   val prazo: String,
+)
+
+@Serializable
+data class LimiteConfigV1(
+  /** Estável e escolhido por quem configura: é por ele que uma nova importação atualiza o limite. */
+  val id: String,
+  val nome: String,
+  /** Código de [PeriodoLimite]. */
+  val periodo: String,
+  val valorCentavos: Long,
+  /** Categorias do próprio arquivo; vazia = qualquer gasto. */
+  val categoriaIds: List<String>,
+  val alertas: Boolean,
+  val limiares: List<Int>,
+  /** Código de [ModoMetaDiaria]. */
+  val modoMeta: String,
+  /** Só em [ModoMetaDiaria.FIXA]. */
+  val metaFixaCentavos: Long? = null,
+  /** null = sem teto. Sem valor padrão, para que a falta do campo não vire "sem teto". */
+  val tetoMetaCentesimos: Int?,
+  val pausado: Boolean,
 )
 
 /** Arquivo recusado. A mensagem é exibida ao usuário; nada foi alterado. */
@@ -99,6 +125,7 @@ object ConfigContract {
     validarCategorias(config.categorias)
     validarOrcamento(config)
     validarMetas(config.metas)
+    validarLimites(config)
   }
 
   private fun validarCategorias(categorias: List<CategoriaConfigV1>) {
@@ -156,6 +183,50 @@ object ConfigContract {
       exigir(ids.add(it.id)) { "Há metas com ID repetido." }
       exigir(it.alvoCentavos >= 0) { "A meta \"${it.nome}\" tem valor negativo." }
       exigir(dataValida(it.prazo)) { "A meta \"${it.nome}\" tem prazo inválido." }
+    }
+  }
+
+  private fun validarLimites(config: ConfigMobileV1) {
+    val idsCategorias = config.categorias.map { it.id }.toSet()
+    val ids = HashSet<String>()
+    config.limites.forEach {
+      exigir(it.id.isNotBlank() && it.nome.isNotBlank()) { "Há limite sem ID ou sem nome." }
+      exigir(ids.add(it.id)) { "Há limites com ID repetido." }
+
+      val periodo = PeriodoLimite.deCodigo(it.periodo)
+      exigir(periodo != null) { "O limite \"${it.nome}\" tem período inválido." }
+      exigir(it.valorCentavos > 0) { "O limite \"${it.nome}\" precisa de valor maior que zero." }
+
+      exigir(it.limiares.all { limiar -> limiar in EntradaLimiares.ACEITOS }) {
+        "O limite \"${it.nome}\" tem percentual de alerta fora de 1 a 200."
+      }
+      exigir(it.limiares.zipWithNext().all { (antes, depois) -> antes < depois }) {
+        "O limite \"${it.nome}\" tem percentuais de alerta repetidos ou fora de ordem."
+      }
+      exigir(!it.alertas || it.limiares.isNotEmpty()) {
+        "O limite \"${it.nome}\" tem alertas ligados sem nenhum percentual."
+      }
+
+      val modo = ModoMetaDiaria.deCodigo(it.modoMeta)
+      exigir(modo != null) { "O limite \"${it.nome}\" tem modo de meta diária inválido." }
+      exigir(modo == ModoMetaDiaria.NENHUMA || periodo == PeriodoLimite.MENSAL) {
+        "O limite \"${it.nome}\" tem meta diária, que só existe em limite mensal."
+      }
+      val metaFixa = it.metaFixaCentavos
+      if (modo == ModoMetaDiaria.FIXA) {
+        exigir(metaFixa != null && metaFixa > 0) {
+          "O limite \"${it.nome}\" precisa de meta fixa maior que zero."
+        }
+      } else {
+        exigir(metaFixa == null) { "O limite \"${it.nome}\" tem meta fixa fora do modo fixa." }
+      }
+
+      exigir(it.categoriaIds.all { id -> id in idsCategorias }) {
+        "O limite \"${it.nome}\" usa uma categoria que não existe no arquivo."
+      }
+      exigir(it.categoriaIds.toSet().size == it.categoriaIds.size) {
+        "O limite \"${it.nome}\" tem categoria repetida."
+      }
     }
   }
 

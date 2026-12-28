@@ -35,12 +35,25 @@ enum class ModoMetaDiaria(val codigo: String) {
   }
 }
 
+/** De onde veio o limite; [codigo] é o valor gravado no banco. */
+enum class OrigemLimite(val codigo: String) {
+  /** Criado no celular; a importação só o altera se o arquivo trouxer o mesmo ID. */
+  MANUAL("manual"),
+
+  /** Veio na configuração do desktop. */
+  IMPORTADO("importado");
+
+  companion object {
+    fun deCodigo(codigo: String?): OrigemLimite? = entries.firstOrNull { it.codigo == codigo }
+  }
+}
+
 /** Categoria escolhida; [nome] é o do momento da escolha, para quando ela sair da configuração. */
 data class CategoriaLimite(val id: String, val nome: String)
 
 /**
- * Limite ou meta de gasto criado no celular. É um conceito só, todo configurável: "Dia a dia" é
- * apenas um modelo de preenchimento ([ModeloLimite]), não um tipo.
+ * Limite ou meta de gasto, criado no celular ou importado do desktop. É um conceito só, todo
+ * configurável: "Dia a dia" é apenas um modelo de preenchimento ([ModeloLimite]), não um tipo.
  */
 data class Limite(
   val id: String,
@@ -68,6 +81,11 @@ data class Limite(
   /** Prazo ISO (aaaa-mm-dd) copiado da meta do desktop. */
   val prazoMeta: String? = null,
   val criadoEmMs: Long = 0L,
+  /**
+   * Editar no celular um limite importado não muda a origem: a próxima importação que o trouxer
+   * sobrescreve a edição.
+   */
+  val origem: OrigemLimite = OrigemLimite.MANUAL,
 ) {
   companion object {
     val LIMIARES_PADRAO = listOf(80, 100)

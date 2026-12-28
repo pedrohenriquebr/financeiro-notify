@@ -6,8 +6,10 @@ import com.example.data.ConfigEstadoEntity
 import com.example.data.ConfigLocal
 import com.example.data.ConfigMetaEntity
 import com.example.data.ConfigMobileV1
+import com.example.data.LimiteConfigV1
 import com.example.data.MetaConfigV1
 import com.example.data.OrcamentoConfigV1
+import com.example.data.paraLinhas
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -77,6 +79,39 @@ class ResumoImportacaoTest {
     assertEquals(0 to 2, resumo.orcamentoAntes to resumo.orcamentoDepois)
     assertEquals(1 to 2, resumo.metasAntes to resumo.metasDepois)
   }
+
+  @Test
+  fun `conta limites criados e atualizados, sem contar os iguais`() {
+    val atual = atual(local("a", "Casa")).copy(
+      limites = listOf(limite("igual"), limite("mudou"))
+        .map { it.paraLinhas(atual = null, nomesCategorias = mapOf("a" to "Casa"), agoraMs = 1L) },
+    )
+    val arquivo = nova(categoria("a", "Casa"))
+    fun texto(vararg limites: LimiteConfigV1): String? =
+      ResumoImportacao.calcular(atual, arquivo.copy(limites = limites.toList())).textoLimites
+
+    val mudou = limite("mudou").copy(valorCentavos = 200L)
+    assertEquals(
+      "2 limites criados, 1 atualizado",
+      texto(limite("igual"), mudou, limite("novo-1"), limite("novo-2")),
+    )
+    assertEquals("1 limite atualizado", texto(mudou))
+    assertEquals("Nenhuma mudança nos limites.", texto(limite("igual")))
+    assertNull(texto())
+  }
+
+  private fun limite(id: String) = LimiteConfigV1(
+    id = id,
+    nome = "Limite fictício",
+    periodo = "semanal",
+    valorCentavos = 100L,
+    categoriaIds = listOf("a"),
+    alertas = true,
+    limiares = listOf(80, 100),
+    modoMeta = "nenhuma",
+    tetoMetaCentesimos = 150,
+    pausado = false,
+  )
 
   private fun atual(vararg categorias: ConfigCategoriaEntity) = ConfigLocal(
     estado = ConfigEstadoEntity(configVersao = 1L, geradoEm = "2026-12-01T12:00:00Z", importadoEmMs = 1L),
