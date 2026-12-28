@@ -129,6 +129,9 @@ class ScreenshotTest {
             onHorarioLembrete = {},
             onAlternarDiaLembrete = {},
             onLiberarLembrete = {},
+            onCriarCaixas = {},
+            onToggleCanal = {},
+            onConfirmarQuedaBrusca = {},
           )
         }
       }

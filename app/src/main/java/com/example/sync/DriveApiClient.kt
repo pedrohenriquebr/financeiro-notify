@@ -257,6 +257,101 @@ class DriveApiClient(
     }
   }
 
+  /**
+   * IDs dos arquivos com exatamente este nome na pasta, do mais antigo ao mais novo, sem os da
+   * lixeira. Com drive.file, só aparecem os criados pelo próprio app.
+   */
+  suspend fun findFilesByName(
+    accessToken: String,
+    folderId: String,
+    fileName: String,
+  ): DriveApiResult<List<String>> = withContext(Dispatchers.IO) {
+    val query = "'${escaparTextoDaBusca(folderId)}' in parents and " +
+      "name = '${escaparTextoDaBusca(fileName)}' and trashed = false"
+    val url = "$baseUrl/drive/v3/files".toHttpUrl().newBuilder()
+      .addQueryParameter("q", query)
+      .addQueryParameter("spaces", "drive")
+      .addQueryParameter("orderBy", "createdTime")
+      .addQueryParameter("fields", "files(id,name)")
+      .addQueryParameter("pageSize", "10")
+      .build()
+
+    val request = Request.Builder()
+      .url(url)
+      .header("Authorization", "Bearer $accessToken")
+      .get()
+      .build()
+
+    execute(request) { body ->
+      // Sem a lista, não dá para afirmar que o arquivo não existe: quem chama criaria outro.
+      val files = json.parseToJsonElement(body).jsonObject["files"]?.jsonArray
+        ?: throw IllegalStateException("Resposta do Drive sem lista de arquivos.")
+      files.map { it.jsonObject }
+        // O Drive compara nomes sem diferenciar maiúsculas; aqui o nome precisa ser idêntico.
+        .filter { it["name"]?.jsonPrimitive?.contentOrNull == fileName }
+        .mapNotNull { it["id"]?.jsonPrimitive?.contentOrNull }
+    }
+  }
+
+  /**
+   * Baixa um arquivo de texto UTF-8. Acima de [maxBytes], para de ler e devolve erro permanente;
+   * o tamanho informado pelo servidor não é suficiente, porque pode faltar.
+   */
+  suspend fun downloadText(
+    accessToken: String,
+    fileId: String,
+    maxBytes: Int = MAX_DOWNLOAD_BYTES,
+  ): DriveApiResult<String> = withContext(Dispatchers.IO) {
+    val url = "$baseUrl/drive/v3/files".toHttpUrl().newBuilder()
+      .addPathSegment(fileId)
+      .addQueryParameter("alt", "media")
+      .build()
+
+    val request = Request.Builder()
+      .url(url)
+      .header("Authorization", "Bearer $accessToken")
+      .get()
+      .build()
+
+    try {
+      httpClient.newCall(request).execute().use { response ->
+        val body = response.body
+        when {
+          response.code == 404 -> DriveApiResult.PermanentError(
+            "Arquivo não encontrado no Google Drive (HTTP 404)."
+          )
+          !response.isSuccessful -> classifyHttpFailure(
+            code = response.code,
+            errorBody = body?.string().orEmpty(),
+            isFolderEndpoint = false,
+          )
+          body == null -> DriveApiResult.RetryableError("Resposta inesperada do Google Drive.")
+          else -> {
+            val source = body.source()
+            // request() devolve true se houver ao menos um byte além do limite.
+            if (body.contentLength() > maxBytes || source.request(maxBytes + 1L)) {
+              DriveApiResult.PermanentError("O arquivo no Google Drive é grande demais.")
+            } else {
+              decodificarUtf8(source.readByteArray())
+            }
+          }
+        }
+      }
+    } catch (_: IOException) {
+      DriveApiResult.RetryableError("Sem conexão ou falha de rede ao falar com o Google Drive.")
+    }
+  }
+
+  private fun decodificarUtf8(bytes: ByteArray): DriveApiResult<String> = try {
+    DriveApiResult.Success(bytes.decodeToString(throwOnInvalidSequence = true))
+  } catch (_: CharacterCodingException) {
+    // É uma IOException: sem este catch, conteúdo inválido pareceria falha de rede.
+    DriveApiResult.PermanentError("O arquivo no Google Drive não é um texto válido.")
+  }
+
+  private fun escaparTextoDaBusca(texto: String): String =
+    texto.replace("\\", "\\\\").replace("'", "\\'")
+
   private class FolderTrashedException : Exception()
 
   private fun <T> execute(
@@ -345,6 +440,7 @@ class DriveApiClient(
     const val FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
     const val APP_PROPERTY_KEY = "financeiroNotificacoesFolder"
     const val APP_PROPERTY_VALUE = "v1"
+    const val MAX_DOWNLOAD_BYTES = 10 * 1024 * 1024
 
     fun defaultOkHttpClient(): OkHttpClient {
       return OkHttpClient.Builder()

@@ -17,6 +17,7 @@ import com.example.data.EstadoRepository
 import com.example.data.FinanceiroDao
 import com.example.data.LembreteAlmocoRepository
 import com.example.data.LimitesRepository
+import com.example.sync.CanalAutomatico
 import com.example.sync.DriveApiClient
 import com.example.sync.DriveAuthManager
 import com.example.sync.EventosSyncEngine
@@ -119,5 +120,17 @@ class AppContainer(context: Context) {
     tokenProvider = driveAuthManager,
     driveApi = driveApiClient,
     garantirPasta = { token -> syncEngine.ensureFolder(token) },
+  )
+
+  /** Depois de importar, faz o mesmo que a importação manual em AppViewModel. */
+  val canalAutomatico: CanalAutomatico = CanalAutomatico(
+    prefs = preferencesStore,
+    tokenProvider = driveAuthManager,
+    driveApi = driveApiClient,
+    garantirPasta = { token -> syncEngine.ensureFolder(token) },
+    configRepository = configRepository,
+    estadoRepository = estadoRepository,
+    aoImportarConfig = { avisoAlmoco.reprogramar() },
+    aoImportarEstado = { avisosCategorizar.atualizar() },
   )
 }

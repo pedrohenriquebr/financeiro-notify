@@ -95,7 +95,37 @@ class SyncScheduler(private val context: Context) {
     )
   }
 
+  /**
+   * Canal automático: confere agora e garante a conferência periódica. Chamar só com a chave
+   * ligada. O REPLACE descarta uma nova tentativa que esteja esperando o backoff, para que abrir o
+   * app confira na hora; interromper uma execução é seguro (ver CanalAutomatico).
+   */
+  fun agendarCanal() {
+    val request = OneTimeWorkRequestBuilder<CanalAutomaticoWorker>()
+      .setConstraints(networkConstraints)
+      .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+      .build()
+    workManager.enqueueUniqueWork(UNIQUE_ONE_TIME_CANAL_WORK, ExistingWorkPolicy.REPLACE, request)
+
+    val periodicRequest = PeriodicWorkRequestBuilder<CanalAutomaticoWorker>(6, TimeUnit.HOURS)
+      .setConstraints(networkConstraints)
+      .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES)
+      .build()
+    workManager.enqueueUniquePeriodicWork(
+      UNIQUE_PERIODIC_CANAL_WORK,
+      ExistingPeriodicWorkPolicy.KEEP,
+      periodicRequest,
+    )
+  }
+
+  fun cancelarCanal() {
+    workManager.cancelUniqueWork(UNIQUE_ONE_TIME_CANAL_WORK)
+    workManager.cancelUniqueWork(UNIQUE_PERIODIC_CANAL_WORK)
+  }
+
   companion object {
+    const val UNIQUE_ONE_TIME_CANAL_WORK = "financeiro_canal_once"
+    const val UNIQUE_PERIODIC_CANAL_WORK = "financeiro_canal_periodic"
     const val UNIQUE_ONE_TIME_WORK = "financeiro_sync_once"
     const val UNIQUE_PERIODIC_WORK = "financeiro_sync_periodic"
     const val UNIQUE_ONE_TIME_EVENTOS_WORK = "financeiro_eventos_once"

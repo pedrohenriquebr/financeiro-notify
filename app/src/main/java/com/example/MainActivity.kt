@@ -172,6 +172,17 @@ class MainActivity : ComponentActivity() {
     DestinoAviso.de(intent)?.let { destinoAviso.value = it }
   }
 
+  override fun onStart() {
+    super.onStart()
+    // Com a chave desligada, nem o trabalho é agendado.
+    lifecycleScope.launch {
+      runCatching {
+        val container = (application as FinanceiroApp).container
+        if (container.preferencesStore.getCanal().ativo) container.syncScheduler.agendarCanal()
+      }
+    }
+  }
+
   override fun onResume() {
     super.onResume()
     if (::appViewModel.isInitialized) {
@@ -591,6 +602,9 @@ private fun FinanceiroRootScreen(
             onHorarioLembrete = viewModel::setLembreteHorario,
             onAlternarDiaLembrete = viewModel::alternarDiaLembrete,
             onLiberarLembrete = viewModel::liberarLembreteParaImportacao,
+            onCriarCaixas = viewModel::criarCaixas,
+            onToggleCanal = viewModel::setCanalLigado,
+            onConfirmarQuedaBrusca = viewModel::confirmarQuedaBrusca,
           )
         }
       }

@@ -14,7 +14,7 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 
 - Situação das decisões enviadas ao desktop (aplicadas, pendentes e rejeitadas, com os motivos) no cartão do retrato em Ajustes, quando o arquivo as traz
 - Aviso antes de confirmar um retrato com menos da metade das transações do atual (a partir de 20 transações)
-- Base para a importação automática, ainda desligada: versão igual ou antiga é ignorada e queda brusca de transações pede confirmação
+- Canal automático em Ajustes, desligado por padrão: o app cria duas caixas na sua pasta do Google Drive e, com a chave ligada, importa a configuração e o retrato publicados nelas ao abrir e a cada 6 horas. Versão igual ou antiga é ignorada e queda brusca de transações pede confirmação. A importação manual continua disponível
 
 ### Alterado
 

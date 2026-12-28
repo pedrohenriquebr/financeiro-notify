@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
 import com.example.data.AppPrefsSnapshot
 import com.example.data.AvisosPrefs
+import com.example.data.CanalAutomaticoPrefs
 import com.example.data.ConfigEstadoEntity
 import com.example.data.ConfigMobileV1
 import com.example.data.ConfigRecusadaException
@@ -18,12 +19,14 @@ import com.example.data.EstadoRecusadoException
 import com.example.data.EventoDecisaoEntity
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
+import com.example.data.QuedaBruscaPendente
 import com.example.domain.DecisoesDesktop
 import com.example.domain.DiaSemana
 import com.example.domain.ResumoImportacao
 import com.example.domain.ResumoImportacaoEstado
 import com.example.domain.SaldosOficiais
 import com.example.sync.InteractiveAuthResult
+import com.example.sync.ResultadoCanal
 import com.example.sync.SyncRunResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -70,6 +73,7 @@ data class AppUiState(
   /** false quando o Android bloqueia os avisos do app ou do canal. */
   val avisosPermitidos: Boolean = false,
   val decisoesEnvio: DecisoesEnvioUiState = DecisoesEnvioUiState(),
+  val canal: CanalAutomaticoPrefs = CanalAutomaticoPrefs(),
 )
 
 /** Envio dos eventos de decisão ao Drive. */
@@ -214,6 +218,7 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
         ultimoEnvioMs = prefs.ultimoEnvioEventosMs,
         ultimoErro = prefs.ultimoErroEventos,
       ),
+      canal = prefs.canal,
     )
   }.stateIn(
     scope = viewModelScope,
@@ -367,6 +372,48 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
   fun cancelarImportacaoEstado() {
     estadoPendente = null
     importacaoEstadoFlow.value = EstadoUiState()
+  }
+
+  /** Cria as caixas que faltam, ou só confere as que existem. O erro também fica no cartão. */
+  fun criarCaixas() = operarCanal(sucesso = "Caixas prontas no Google Drive.") {
+    container.canalAutomatico.garantirCaixas()
+  }
+
+  /** Importa de verdade o retrato com queda brusca que o usuário viu no cartão. */
+  fun confirmarQuedaBrusca(queda: QuedaBruscaPendente) =
+    operarCanal(sucesso = "Retrato versão ${queda.estadoVersao} importado.") {
+      container.canalAutomatico.confirmarQuedaBrusca(queda)
+    }
+
+  private fun operarCanal(sucesso: String, operacao: suspend () -> ResultadoCanal) {
+    if (isWorkingFlow.value) return
+    isWorkingFlow.value = true
+    viewModelScope.launch {
+      try {
+        when (val resultado = operacao()) {
+          ResultadoCanal.Concluido -> emitMessage(sucesso)
+          is ResultadoCanal.TentarDeNovo -> emitMessage(resultado.mensagem)
+          is ResultadoCanal.Falha -> emitMessage(resultado.mensagem)
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        emitMessage("Não foi possível concluir a operação do canal.")
+      } finally {
+        isWorkingFlow.value = false
+      }
+    }
+  }
+
+  fun setCanalLigado(ligado: Boolean) {
+    viewModelScope.launch {
+      val mudou = container.canalAutomatico.setLigado(ligado)
+      when {
+        !mudou -> emitMessage("Crie as caixas antes de ligar o automático.")
+        ligado -> container.syncScheduler.agendarCanal()
+        else -> container.syncScheduler.cancelarCanal()
+      }
+    }
   }
 
   fun updatePermissionState(granted: Boolean) {

@@ -60,7 +60,7 @@ class ConfigRepository(
   }
 
   /**
-   * Para o canal automático (ainda não ligado). [nova] já deve ter passado por
+   * Para o canal automático (CanalAutomatico). [nova] já deve ter passado por
    * [ConfigContract.interpretar]. Versão igual ou mais antiga não lança nem grava; versão nova
    * segue o mesmo caminho de [importar], com as mesmas proteções. Depois de
    * [ResultadoImportacaoConfig.IMPORTADO], cabe ao chamador reprogramar o lembrete
