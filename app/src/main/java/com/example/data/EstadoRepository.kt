@@ -31,6 +31,9 @@ class EstadoRepository(
     ).takeIf { retrato -> retrato.meta != null }
   }
 
+  /** Retrato inteiro, para o vínculo com as capturas; vazio antes da primeira importação. */
+  fun observarRetrato(): Flow<EstadoLocal> = dao.observarMeta().map { dao.lerRetrato() }
+
   /** Compara [novo] com o retrato atual, sem gravar. Recusa versão igual ou mais antiga. */
   suspend fun resumir(novo: EstadoMobileV1): ResumoImportacaoEstado {
     val atual = dao.lerRetrato()

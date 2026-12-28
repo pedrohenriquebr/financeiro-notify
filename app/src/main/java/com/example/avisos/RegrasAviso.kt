@@ -62,17 +62,21 @@ object RegrasAviso {
     registros: List<NotificationRecordEntity>,
     decisoes: Map<String, EventoDecisaoEntity>,
     ligado: Boolean,
+    vinculados: Set<String> = emptySet(),
   ): Boolean =
     ligado &&
       elegivel(registro) &&
       GrupoAvisos.grupoId(registro) !in decisoes &&
+      GrupoAvisos.grupoId(registro) !in vinculados &&
       (registro.revisar || ResumoMovimentos.avisosContados(registros).any { it.id == registro.id })
 
   /** A fila de Revisar, só com os gastos que geram aviso; é o "N" do aviso agrupado. */
   fun gastosPendentes(
     registros: List<NotificationRecordEntity>,
     decisoes: Map<String, EventoDecisaoEntity>,
-  ): List<Pendencia> = Pendencias.derivar(registros, decisoes).filter { elegivel(it.registro) }
+    vinculados: Set<String> = emptySet(),
+  ): List<Pendencia> =
+    Pendencias.derivar(registros, decisoes, vinculados).filter { elegivel(it.registro) }
 
   /**
    * Categoria para confirmar com um toque. Como confirmar grava "gasto", não há sugestão para

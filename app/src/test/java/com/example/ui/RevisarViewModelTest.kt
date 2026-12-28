@@ -11,6 +11,10 @@ import com.example.data.CategoriaConfigV1
 import com.example.data.ConfigMobileV1
 import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
+import com.example.data.EstadoContaEntity
+import com.example.data.EstadoMetaEntity
+import com.example.data.EstadoRepository
+import com.example.data.EstadoTransacaoEntity
 import com.example.domain.DadosFicticios.AGORA_MS
 import com.example.domain.DadosFicticios.registro
 import com.example.domain.EscolhaCategoria
@@ -71,7 +75,12 @@ class RevisarViewModelTest {
     )
     val decisoes = DecisoesRepository(db.decisoesDao(), prefs)
     configRepository = ConfigRepository(db.configDao(), db.decisoesDao(), decisoes)
-    viewModel = RevisarViewModel(db.financeiroDao(), decisoes, configRepository)
+    viewModel = RevisarViewModel(
+      dao = db.financeiroDao(),
+      decisoesRepository = decisoes,
+      configRepository = configRepository,
+      estadoRepository = EstadoRepository(db.estadoDao()),
+    )
   }
 
   @After
@@ -178,6 +187,31 @@ class RevisarViewModelTest {
     val estado = aguardar { it.total == 2 }
     assertEquals(antigo, estado.atual?.registro)
     assertEquals(novo, estado.fila.first().registro)
+  }
+
+  @Test
+  fun `retrato importado tira da fila o que ja esta no extrato`() = runTest {
+    val outro = registro("outro", valor = 2_500L)
+    db.financeiroDao().inserirRegistro(novo)
+    db.financeiroDao().inserirRegistro(outro)
+    observar()
+    aguardar { it.total == 2 }
+
+    db.estadoDao().trocarRetrato(
+      meta = EstadoMetaEntity(
+        estadoVersao = 1L,
+        geradoEm = "2030-01-16T12:00:00Z",
+        conciliadoAte = null,
+        importadoEmMs = AGORA_MS,
+      ),
+      contas = listOf(EstadoContaEntity("conta-1", "Conta fictícia", "Banco Inter", 0L, null)),
+      transacoes = listOf(
+        EstadoTransacaoEntity("tx-1", "2030-01-15", -1_000L, "Fictícia", null, "conta-1", false),
+      ),
+    )
+
+    assertEquals(outro, aguardar { it.total == 1 }.atual?.registro)
+    assertEquals(0, eventos().size)
   }
 
   @Test

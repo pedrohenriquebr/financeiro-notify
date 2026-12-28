@@ -10,13 +10,16 @@ import com.example.data.FinanceiroDao
 import com.example.domain.PeriodoMes
 import com.example.domain.ResumoMovimentos
 import com.example.domain.ResumoOficial
+import com.example.domain.VinculoOficial
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
@@ -33,7 +36,7 @@ data class MovimentosUiState(
 
 /** O que a aba Movimentos mostra. As duas fontes nunca aparecem juntas nem são somadas. */
 enum class FonteMovimentos {
-  /** Capturas de notificações, sem conciliação. */
+  /** Capturas de notificações; as que já estão no extrato aparecem, mas não somam. */
   PREVIAS,
 
   /** Transações do retrato importado do desktop. */
@@ -64,6 +67,13 @@ class MovimentosViewModel(
   private val fonteFlow = MutableStateFlow(FonteMovimentos.PREVIAS)
   val fonte: StateFlow<FonteMovimentos> = fonteFlow.asStateFlow()
 
+  /** Usa todas as capturas, como em Revisar, para as duas abas concordarem sobre as disputas. */
+  private val gruposVinculados: Flow<Set<String>> = combine(
+    dao.observarPorPeriodo(inicioMs = 0L, fimMs = Long.MAX_VALUE),
+    estadoRepository.observarRetrato(),
+  ) { registros, retrato -> VinculoOficial.gruposVinculados(registros, retrato) }
+    .distinctUntilChanged()
+
   @OptIn(ExperimentalCoroutinesApi::class)
   val uiState: StateFlow<MovimentosUiState> = mesFlow
     .flatMapLatest { mes ->
@@ -75,8 +85,11 @@ class MovimentosViewModel(
           fimMs = periodo.fimMs,
         ),
         decisoesRepository.observarDecisoesVigentes(),
-      ) { registros, decisoes ->
-        carregando.copy(resumo = ResumoMovimentos.calcular(registros, periodo, decisoes))
+        gruposVinculados,
+      ) { registros, decisoes, vinculados ->
+        carregando.copy(
+          resumo = ResumoMovimentos.calcular(registros, periodo, decisoes, vinculados)
+        )
       }
         .onStart { emit(carregando) }
     }

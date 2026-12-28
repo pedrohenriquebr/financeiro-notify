@@ -25,7 +25,8 @@ data class Pendencia(
 }
 
 /**
- * Fila da tela Revisar. Critério, por grupo sem decisão vigente:
+ * Fila da tela Revisar. Critério, por grupo sem decisão vigente e sem transação oficial
+ * correspondente ([VinculoOficial]):
  *
  * 1. Se algum aviso conta nos totais, o grupo é [TipoPendencia.CLASSIFICAR] e o representante é o
  *    primeiro aviso contado ([ResumoMovimentos.avisosContados]). Repetições não geram outra
@@ -50,8 +51,12 @@ object Pendencias {
   fun derivar(
     registros: List<NotificationRecordEntity>,
     decisoes: Map<String, EventoDecisaoEntity>,
+    vinculados: Set<String> = emptySet(),
   ): List<Pendencia> {
-    val semDecisao = registros.filter { GrupoAvisos.grupoId(it) !in decisoes }
+    val semDecisao = registros.filter {
+      val grupoId = GrupoAvisos.grupoId(it)
+      grupoId !in decisoes && grupoId !in vinculados
+    }
 
     val aClassificar = ResumoMovimentos.avisosContados(semDecisao)
       .distinctBy { GrupoAvisos.grupoId(it) }

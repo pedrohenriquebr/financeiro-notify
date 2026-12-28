@@ -333,6 +333,14 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
       } catch (e: Exception) {
         EstadoUiState(erro = "Falha ao gravar. O retrato anterior foi mantido.")
       }
+      try {
+        // O gasto que está no aviso da barra pode já constar no retrato novo.
+        container.avisosCategorizar.atualizar()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // O retrato já está resolvido; falhar em acertar o aviso não muda isso.
+      }
     }
   }
 
