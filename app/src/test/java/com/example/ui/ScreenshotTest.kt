@@ -3,8 +3,11 @@ package com.example.ui
 import androidx.compose.material3.Surface
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import com.example.data.ConfigCategoriaEntity
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
+import com.example.domain.EscolhaCategoria
+import com.example.domain.Pendencias
 import com.example.domain.PeriodoMes
 import com.example.domain.ResumoMovimentos
 import com.example.ui.theme.MyApplicationTheme
@@ -144,6 +147,74 @@ class ScreenshotTest {
             onMesAnterior = {},
             onProximoMes = {},
             onToggleSensitive = {},
+            onAbrirDetalhe = {},
+          )
+        }
+      }
+    }
+    composeRule.onRoot().captureRoboImage("../docs/screenshots/$arquivo")
+  }
+
+  @Test
+  fun revisarComSugestao() {
+    val categorias = listOf(
+      ConfigCategoriaEntity("alim", "Alimentação", null, "despesa", "variavel", false),
+      ConfigCategoriaEntity("mercado", "Mercado", "alim", "despesa", "variavel", false),
+      ConfigCategoriaEntity("transporte", "Transporte", null, "despesa", "variavel", false),
+    )
+    val mercado = EscolhaCategoria.opcoes(categorias).first { it.id == "mercado" }
+    capturarRevisar(
+      registros = estadoConectado().recentRecords.filter { it.tipo == "compra" },
+      escolha = EscolhaUiState(
+        configImportada = true,
+        categorias = categorias,
+        sugestao = mercado,
+        recentes = listOf(mercado),
+      ),
+      arquivo = "revisar.png",
+    )
+  }
+
+  @Test
+  fun revisarSemConfiguracao() {
+    capturarRevisar(
+      registros = estadoConectado().recentRecords.filter { it.tipo == "pagamento" },
+      escolha = EscolhaUiState(),
+      arquivo = "revisar-sem-configuracao.png",
+    )
+  }
+
+  @Test
+  fun revisarVazio() {
+    capturarRevisar(
+      registros = emptyList(),
+      escolha = EscolhaUiState(configImportada = true),
+      arquivo = "revisar-vazio.png",
+    )
+  }
+
+  private fun capturarRevisar(
+    registros: List<NotificationRecordEntity>,
+    escolha: EscolhaUiState,
+    arquivo: String,
+  ) {
+    val fila = Pendencias.derivar(registros, decisoes = emptyMap())
+    composeRule.setContent {
+      MyApplicationTheme {
+        Surface {
+          RevisarScreen(
+            state = RevisarUiState(
+              carregando = false,
+              fila = fila,
+              atual = fila.firstOrNull(),
+              escolha = escolha,
+            ),
+            showSensitive = true,
+            onToggleSensitive = {},
+            onConfirmar = { _, _, _ -> },
+            onIgnorar = {},
+            onDecidirDepois = {},
+            onAbrirDetalhe = {},
           )
         }
       }

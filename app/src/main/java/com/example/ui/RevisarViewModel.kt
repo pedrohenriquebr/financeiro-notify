@@ -1,0 +1,252 @@
+package com.example.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.data.ConfigCategoriaEntity
+import com.example.data.ConfigRepository
+import com.example.data.DecisoesRepository
+import com.example.data.EventoDecisaoEntity
+import com.example.data.FinanceiroDao
+import com.example.data.NotificationRecordEntity
+import com.example.domain.EscolhaCategoria
+import com.example.domain.Movimento
+import com.example.domain.NaturezaMovimento
+import com.example.domain.OpcaoCategoria
+import com.example.domain.Pendencia
+import com.example.domain.Pendencias
+import com.example.domain.PeriodoMes
+import com.example.domain.ResumoMovimentos
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** O que o seletor de categoria precisa para um aviso. */
+data class EscolhaUiState(
+  /** false antes da primeira importação: só a natureza pode ser salva. */
+  val configImportada: Boolean = false,
+  val categorias: List<ConfigCategoriaEntity> = emptyList(),
+  val sugestao: OpcaoCategoria? = null,
+  val recentes: List<OpcaoCategoria> = emptyList(),
+)
+
+data class RevisarUiState(
+  val carregando: Boolean = true,
+  /** Pendências na ordem de atendimento; as adiadas ficam no fim. */
+  val fila: List<Pendencia> = emptyList(),
+  /** A pendência na tela; null quando não há nada para revisar. */
+  val atual: Pendencia? = null,
+  val escolha: EscolhaUiState = EscolhaUiState(),
+) {
+  val total: Int get() = fila.size
+}
+
+data class DetalheUiState(
+  val carregando: Boolean = true,
+  /** null se a captura não existe mais (limpeza de enviados). */
+  val movimento: Movimento? = null,
+  val escolha: EscolhaUiState = EscolhaUiState(),
+)
+
+/** Mensagem após uma ação; [desfazer] preenchido oferece o botão Desfazer. */
+data class AvisoDecisao(
+  val mensagem: String,
+  val desfazer: NotificationRecordEntity? = null,
+)
+
+/** Fila de Revisar, Detalhe de um aviso e gravação das decisões. */
+class RevisarViewModel(
+  private val dao: FinanceiroDao,
+  private val decisoesRepository: DecisoesRepository,
+  private val configRepository: ConfigRepository,
+) : ViewModel() {
+
+  private data class Dados(
+    val registros: List<NotificationRecordEntity>,
+    val vigentes: Map<String, EventoDecisaoEntity>,
+    val categorias: List<ConfigCategoriaEntity>,
+    val configImportada: Boolean,
+  )
+
+  /** [foco]: grupo que deve ir para a tela assim que estiver na fila. */
+  private data class OrdemFila(val adiados: List<String> = emptyList(), val foco: String? = null)
+
+  /** Tudo num único fluxo, para que a sugestão exibida seja sempre a do aviso exibido. */
+  private val dados: Flow<Dados> = combine(
+    dao.observarPorPeriodo(inicioMs = 0L, fimMs = Long.MAX_VALUE),
+    decisoesRepository.observarDecisoesVigentes(),
+    configRepository.observarCategorias(),
+    configRepository.observarEstado(),
+  ) { registros, vigentes, categorias, estado ->
+    Dados(registros, vigentes, categorias, configImportada = estado != null)
+  }
+
+  private val ordem = MutableStateFlow(OrdemFila())
+  private val detalheId = MutableStateFlow<String?>(null)
+
+  private val _avisos = Channel<AvisoDecisao>(Channel.BUFFERED)
+  val avisos: Flow<AvisoDecisao> = _avisos.receiveAsFlow()
+
+  private var gravacao: Job? = null
+
+  /**
+   * A pendência na tela só muda quando é decidida ou adiada: uma captura nova entra na fila sem
+   * trocar o aviso que o usuário está classificando.
+   */
+  val uiState: StateFlow<RevisarUiState> = combine(dados, ordem) { dados, ordem -> dados to ordem }
+    .scan(RevisarUiState()) { anterior, (dados, ordem) ->
+      val pendencias = Pendencias.derivar(dados.registros, dados.vigentes)
+      val fila = Pendencias.ordenarFila(pendencias, ordem.adiados)
+      val atual = fila.firstOrNull { it.grupoId == ordem.foco }
+        ?: fila.firstOrNull { it.grupoId == anterior.atual?.grupoId }
+        ?: fila.firstOrNull()
+      RevisarUiState(
+        carregando = false,
+        fila = fila,
+        atual = atual,
+        escolha = montarEscolha(dados, atual?.registro),
+      )
+    }
+    .flowOn(Dispatchers.Default)
+    .stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5_000),
+      initialValue = RevisarUiState(),
+    )
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  val detalheState: StateFlow<DetalheUiState> = detalheId
+    .flatMapLatest { id ->
+      if (id == null) {
+        flowOf(DetalheUiState())
+      } else {
+        dados.map { montarDetalhe(it, id) }.onStart { emit(DetalheUiState()) }
+      }
+    }
+    .flowOn(Dispatchers.Default)
+    .stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5_000),
+      initialValue = DetalheUiState(),
+    )
+
+  /** null fecha o detalhe. */
+  fun abrirDetalhe(registroId: String?) {
+    detalheId.value = registroId
+  }
+
+  /** "Decidir depois": manda para o fim da fila, sem gravar evento. */
+  fun decidirDepois(pendencia: Pendencia) {
+    val adiados = ordem.value.adiados - pendencia.grupoId + pendencia.grupoId
+    val proxima = Pendencias.ordenarFila(uiState.value.fila, adiados)
+      .firstOrNull { it.grupoId != pendencia.grupoId }
+    ordem.value = OrdemFila(adiados = adiados, foco = proxima?.grupoId)
+  }
+
+  fun confirmar(
+    registro: NotificationRecordEntity,
+    natureza: NaturezaMovimento,
+    categoria: OpcaoCategoria?,
+  ) = gravarDecisao(registro) {
+    decisoesRepository.registrarClassificacao(
+      registro = registro,
+      natureza = natureza,
+      categoriaId = categoria?.id,
+      categoriaNome = categoria?.nome,
+      configVersao = configRepository.observarEstado().first()?.configVersao,
+    )
+  }
+
+  fun ignorar(registro: NotificationRecordEntity) = gravarDecisao(registro) {
+    decisoesRepository.registrarIgnorado(registro)
+  }
+
+  /** O grupo volta a ficar sem decisão, mesmo que a decisão desfeita fosse uma correção. */
+  fun desfazer(registro: NotificationRecordEntity) {
+    viewModelScope.launch {
+      gravar(AvisoDecisao("Decisão desfeita")) {
+        val evento = decisoesRepository.registrarDesfeito(registro)
+        ordem.value = ordem.value.copy(foco = evento.grupoId)
+      }
+    }
+  }
+
+  /** Ignora toques enquanto a gravação anterior não termina. */
+  private fun gravarDecisao(registro: NotificationRecordEntity, acao: suspend () -> Unit) {
+    if (gravacao?.isActive == true) return
+    gravacao = viewModelScope.launch {
+      gravar(AvisoDecisao("Salvo no celular", desfazer = registro), acao)
+    }
+  }
+
+  private suspend fun gravar(sucesso: AvisoDecisao, acao: suspend () -> Unit) {
+    val aviso = try {
+      acao()
+      sucesso
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      AvisoDecisao("Não foi possível salvar. Tente de novo.")
+    }
+    _avisos.send(aviso)
+  }
+
+  private fun montarEscolha(dados: Dados, registro: NotificationRecordEntity?) = EscolhaUiState(
+    configImportada = dados.configImportada,
+    categorias = dados.categorias,
+    sugestao = EscolhaCategoria.sugerir(
+      categorias = dados.categorias,
+      estabelecimento = registro?.estabelecimento,
+      decisoesVigentes = dados.vigentes.values,
+      registros = dados.registros,
+    ),
+    recentes = EscolhaCategoria.recentes(dados.categorias, dados.vigentes.values),
+  )
+
+  private fun montarDetalhe(dados: Dados, registroId: String): DetalheUiState {
+    val registro = dados.registros.firstOrNull { it.id == registroId }
+      ?: return DetalheUiState(carregando = false)
+    // Os avisos da mesma chave bastam para reconhecer repetição com a regra dos totais.
+    val movimento = ResumoMovimentos.calcular(
+      registros = dados.registros.filter { it.chaveNotificacao == registro.chaveNotificacao },
+      periodo = PeriodoMes(registro.quandoMs, registro.quandoMs + 1),
+      decisoes = dados.vigentes,
+    ).movimentos.first { it.registro.id == registroId }
+    return DetalheUiState(
+      carregando = false,
+      movimento = movimento,
+      escolha = montarEscolha(dados, registro),
+    )
+  }
+
+  class Factory(
+    private val dao: FinanceiroDao,
+    private val decisoesRepository: DecisoesRepository,
+    private val configRepository: ConfigRepository,
+  ) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+      if (modelClass.isAssignableFrom(RevisarViewModel::class.java)) {
+        return RevisarViewModel(dao, decisoesRepository, configRepository) as T
+      }
+      throw IllegalArgumentException("ViewModel desconhecido: ${modelClass.name}")
+    }
+  }
+}

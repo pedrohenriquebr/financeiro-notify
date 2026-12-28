@@ -1,0 +1,233 @@
+package com.example.ui
+
+import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.AppDatabase
+import com.example.data.AppPreferencesStore
+import com.example.data.CategoriaConfigV1
+import com.example.data.ConfigMobileV1
+import com.example.data.ConfigRepository
+import com.example.data.DecisoesRepository
+import com.example.domain.DadosFicticios.AGORA_MS
+import com.example.domain.DadosFicticios.registro
+import com.example.domain.EscolhaCategoria
+import com.example.domain.MotivoForaDaSoma
+import com.example.domain.NaturezaMovimento
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.nio.file.Files
+
+/** Confirmar, ignorar, adiar e desfazer com Room em memória (dados FICTICIOS). */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class RevisarViewModelTest {
+
+  private lateinit var db: AppDatabase
+  private lateinit var prefsScope: CoroutineScope
+  private lateinit var tempDir: File
+  private lateinit var configRepository: ConfigRepository
+  private lateinit var viewModel: RevisarViewModel
+
+  private val antigo = registro("antigo")
+  private val novo = registro("novo", quandoMs = AGORA_MS + 1_000L)
+
+  @Before
+  fun setUp() {
+    Dispatchers.setMain(UnconfinedTestDispatcher())
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+      .allowMainThreadQueries()
+      .build()
+    tempDir = Files.createTempDirectory("financeiro_revisar_test").toFile()
+    prefsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val prefs = AppPreferencesStore(
+      PreferenceDataStoreFactory.create(
+        scope = prefsScope,
+        produceFile = { File(tempDir, "revisar_prefs.preferences_pb") },
+      )
+    )
+    val decisoes = DecisoesRepository(db.decisoesDao(), prefs)
+    configRepository = ConfigRepository(db.configDao(), db.decisoesDao(), decisoes)
+    viewModel = RevisarViewModel(db.financeiroDao(), decisoes, configRepository)
+  }
+
+  @After
+  fun tearDown() {
+    viewModel.viewModelScope.cancel()
+    db.close()
+    prefsScope.cancel()
+    tempDir.deleteRecursively()
+    Dispatchers.resetMain()
+  }
+
+  @Test
+  fun `sem pendencias mostra fila vazia`() = runTest {
+    observar()
+
+    val estado = aguardar { !it.carregando }
+
+    assertEquals(0, estado.total)
+    assertNull(estado.atual)
+  }
+
+  @Test
+  fun `confirmar grava categoria e versao e avanca a fila`() = runTest {
+    importarConfig()
+    inserirDois()
+    observar()
+    val estado = aguardar { it.atual?.registro == novo && it.escolha.configImportada }
+
+    val categoria = EscolhaCategoria.opcoes(estado.escolha.categorias).single()
+    viewModel.confirmar(novo, NaturezaMovimento.GASTO, categoria)
+
+    val aviso = viewModel.avisos.first()
+    assertEquals("Salvo no celular", aviso.mensagem)
+    assertEquals(novo, aviso.desfazer)
+
+    val depois = aguardar { it.total == 1 }
+    assertEquals(antigo, depois.atual?.registro)
+    // Mesmo estabelecimento: a categoria usada vira sugestão e recente.
+    assertEquals("cat-exemplo", depois.escolha.sugestao?.id)
+    assertEquals(listOf("cat-exemplo"), depois.escolha.recentes.map { it.id })
+
+    val evento = eventos().single()
+    assertEquals("classificacao_definida", evento.tipo)
+    assertEquals("gasto", evento.natureza)
+    assertEquals("cat-exemplo", evento.categoriaId)
+    assertEquals("Categoria Exemplo", evento.categoriaNome)
+    assertEquals(3L, evento.configVersao)
+  }
+
+  @Test
+  fun `sem configuracao salva so a natureza`() = runTest {
+    db.financeiroDao().inserirRegistro(novo)
+    observar()
+    assertEquals(false, aguardar { it.total == 1 }.escolha.configImportada)
+
+    viewModel.confirmar(novo, NaturezaMovimento.PAGAMENTO_FATURA, null)
+    aguardar { !it.carregando && it.total == 0 }
+
+    val evento = eventos().single()
+    assertEquals("pagamento_fatura", evento.natureza)
+    assertNull(evento.categoriaId)
+    assertNull(evento.configVersao)
+  }
+
+  @Test
+  fun `ignorar e desfazer devolvem o aviso para a tela`() = runTest {
+    inserirDois()
+    observar()
+    aguardar { it.atual?.registro == novo }
+
+    viewModel.ignorar(novo)
+    aguardar { it.atual?.registro == antigo && it.total == 1 }
+
+    viewModel.desfazer(novo)
+    aguardar { it.atual?.registro == novo && it.total == 2 }
+
+    assertEquals(listOf("ignorado", "desfeito"), eventos().map { it.tipo })
+  }
+
+  @Test
+  fun `decidir depois vai para a proxima sem gravar evento`() = runTest {
+    inserirDois()
+    observar()
+    val primeira = aguardar { it.total == 2 }.atual!!
+    assertEquals(novo, primeira.registro)
+
+    viewModel.decidirDepois(primeira)
+    val segunda = aguardar { it.atual?.registro == antigo }
+    assertEquals(2, segunda.total)
+
+    viewModel.decidirDepois(segunda.atual!!)
+    aguardar { it.atual?.registro == novo }
+    assertEquals(0, eventos().size)
+  }
+
+  @Test
+  fun `captura nova entra na fila sem trocar o aviso na tela`() = runTest {
+    db.financeiroDao().inserirRegistro(antigo)
+    observar()
+    aguardar { it.atual?.registro == antigo }
+
+    db.financeiroDao().inserirRegistro(novo)
+
+    val estado = aguardar { it.total == 2 }
+    assertEquals(antigo, estado.atual?.registro)
+    assertEquals(novo, estado.fila.first().registro)
+  }
+
+  @Test
+  fun `detalhe mostra decisao e motivo e informa aviso removido`() = runTest {
+    db.financeiroDao().inserirRegistro(novo)
+    backgroundScope.launch { viewModel.detalheState.collect {} }
+
+    viewModel.abrirDetalhe("novo")
+    viewModel.detalheState.first { it.movimento?.somado == true }
+
+    viewModel.confirmar(novo, NaturezaMovimento.TRANSFERENCIA_PROPRIA, null)
+    val movimento = viewModel.detalheState.first { it.movimento?.decisao != null }.movimento
+    assertEquals(NaturezaMovimento.TRANSFERENCIA_PROPRIA, movimento?.natureza)
+    assertEquals(listOf(MotivoForaDaSoma.NATUREZA_NAO_SOMA), movimento?.motivosForaDaSoma)
+
+    viewModel.abrirDetalhe("removido")
+    assertNull(viewModel.detalheState.first { !it.carregando && it.movimento == null }.movimento)
+  }
+
+  /** Mantém o estado ativo durante o teste, como a tela faz. */
+  private fun TestScope.observar() {
+    backgroundScope.launch { viewModel.uiState.collect {} }
+  }
+
+  private suspend fun aguardar(condicao: (RevisarUiState) -> Boolean): RevisarUiState =
+    viewModel.uiState.first(condicao)
+
+  private suspend fun inserirDois() {
+    db.financeiroDao().inserirRegistro(antigo)
+    db.financeiroDao().inserirRegistro(novo)
+  }
+
+  private suspend fun eventos() = db.decisoesDao().observarEventos().first()
+
+  private suspend fun importarConfig() = configRepository.importar(
+    ConfigMobileV1(
+      schemaVersion = 1,
+      configVersao = 3L,
+      geradoEm = "2030-01-01T12:00:00Z",
+      categorias = listOf(
+        CategoriaConfigV1(
+          id = "cat-exemplo",
+          nome = "Categoria Exemplo",
+          tipo = "despesa",
+          natureza = "variavel",
+          arquivada = false,
+        )
+      ),
+      orcamento = emptyList(),
+      metas = emptyList(),
+    )
+  )
+}

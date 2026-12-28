@@ -42,6 +42,7 @@ fun MovimentosScreen(
   onMesAnterior: () -> Unit,
   onProximoMes: () -> Unit,
   onToggleSensitive: () -> Unit,
+  onAbrirDetalhe: (registroId: String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Box(
@@ -101,6 +102,8 @@ fun MovimentosScreen(
               record = movimento.registro,
               showSensitive = showSensitive,
               nota = notaDoMovimento(movimento),
+              classificacao = movimento.decisao?.let(UiFormatters::rotuloDecisao),
+              onClick = { onAbrirDetalhe(movimento.registro.id) },
             )
           }
         }
@@ -247,7 +250,7 @@ private fun MesVazioCard() {
   }
 }
 
-private fun notaDoMovimento(movimento: Movimento): String? = when {
+internal fun notaDoMovimento(movimento: Movimento): String? = when {
   !movimento.somado -> movimento.motivosForaDaSoma.joinToString(
     separator = "; ",
     prefix = "Fora da soma: ",
