@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.example.domain.OrigemLimite
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -19,13 +20,25 @@ interface LimitesDao {
   @Query("SELECT * FROM limites ORDER BY criadoEmMs, id")
   fun observarLimites(): Flow<List<LimiteComCategorias>>
 
-  /** Cria ou substitui o limite e suas categorias numa única transação. */
+  /**
+   * Cria ou substitui o limite e suas categorias numa única transação. É a gravação feita no
+   * aparelho: salvar um limite importado que já existe o marca como editado no celular. A origem
+   * de um limite existente não muda; limite novo ou manual fica sem a marca.
+   */
   @Transaction
   suspend fun salvar(limite: LimiteEntity, categorias: List<LimiteCategoriaEntity>) {
-    if (atualizar(limite) == 0) inserir(limite)
+    val atual = buscar(limite.id)
+    val linha = limite.copy(
+      origem = atual?.origem ?: limite.origem,
+      editadoNoCelular = atual?.origem == OrigemLimite.IMPORTADO.codigo,
+    )
+    if (atualizar(linha) == 0) inserir(linha)
     apagarCategorias(limite.id)
     inserirCategorias(categorias)
   }
+
+  @Query("SELECT * FROM limites WHERE id = :id")
+  suspend fun buscar(id: String): LimiteEntity?
 
   /** As categorias saem junto, pela chave estrangeira. */
   @Query("DELETE FROM limites WHERE id = :id")

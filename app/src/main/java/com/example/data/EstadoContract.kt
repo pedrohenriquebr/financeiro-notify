@@ -18,6 +18,20 @@ data class EstadoMobileV1(
   val conciliadoAte: String? = null,
   val contas: List<ContaEstadoV1>,
   val transacoes: List<TransacaoEstadoV1>,
+  /*
+   * Destino das decisões enviadas pelo celular. O desktop omite as listas vazias, e arquivos
+   * anteriores a elas continuam válidos.
+   */
+  val eventosAplicados: List<String> = emptyList(),
+  val eventosRejeitados: List<EventoNaoAplicadoV1> = emptyList(),
+  val eventosPendentes: List<EventoNaoAplicadoV1> = emptyList(),
+)
+
+/** Decisão rejeitada ou ainda pendente no desktop. */
+@Serializable
+data class EventoNaoAplicadoV1(
+  val eventoId: String,
+  val motivo: String,
 )
 
 @Serializable
@@ -92,6 +106,20 @@ object EstadoContract {
     }
     validarContas(estado.contas)
     validarTransacoes(estado)
+    validarEventos(estado)
+  }
+
+  /** Um evento aparece uma única vez, em uma única lista. */
+  private fun validarEventos(estado: EstadoMobileV1) {
+    val naoAplicados = estado.eventosRejeitados + estado.eventosPendentes
+    val ids = HashSet<String>()
+    (estado.eventosAplicados + naoAplicados.map { it.eventoId }).forEach {
+      exigir(it.isNotBlank()) { "Há decisão sem ID." }
+      exigir(ids.add(it)) { "Há decisões com ID repetido." }
+    }
+    exigir(naoAplicados.all { it.motivo.isNotBlank() }) {
+      "Há decisão rejeitada ou pendente sem motivo."
+    }
   }
 
   private fun validarContas(contas: List<ContaEstadoV1>) {

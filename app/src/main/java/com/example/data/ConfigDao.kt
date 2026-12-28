@@ -80,7 +80,9 @@ interface ConfigDao {
    * A versão é conferida de novo aqui porque pode ter mudado desde a prévia.
    *
    * Os [limites] do arquivo são criados ou atualizados pelo ID, nunca trocados em bloco: limites
-   * que não estão no arquivo, manuais ou importados antes, ficam como estão.
+   * que não estão no arquivo, manuais ou importados antes, ficam como estão. Os que estão no
+   * arquivo mas são manuais ou foram editados no celular também ficam, com as categorias deles
+   * ([protegidoDaImportacao]).
    *
    * As [regras] são só do desktop: o conjunto é trocado em bloco. null mantém as atuais.
    *
@@ -121,6 +123,7 @@ interface ConfigDao {
     val limitesAtuais = listarLimites().associateBy { it.limite.id }
     val nomesCategorias = categorias.associate { it.id to it.nome }
     limites.forEach {
+      if (limitesAtuais[it.id]?.limite?.protegidoDaImportacao == true) return@forEach
       val linhas = it.paraLinhas(
         atual = limitesAtuais[it.id]?.limite,
         nomesCategorias = nomesCategorias,

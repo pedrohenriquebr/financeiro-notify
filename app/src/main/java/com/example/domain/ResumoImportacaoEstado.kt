@@ -14,7 +14,20 @@ data class ResumoImportacaoEstado(
   /** Data ISO do retrato novo; null = sem conciliação registrada. */
   val conciliadoAte: String?,
 ) {
+  /** Ver [ehQuedaBrusca]. */
+  val quedaBrusca: Boolean get() = ehQuedaBrusca(transacoesAntes, transacoesDepois)
+
   companion object {
+    /** Com menos transações que isso no retrato atual, a variação não é alarmada. */
+    const val MINIMO_PARA_QUEDA_BRUSCA = 20
+
+    /**
+     * Queda brusca: havia pelo menos [MINIMO_PARA_QUEDA_BRUSCA] transações e o retrato novo tem
+     * menos da metade delas (exatamente a metade não conta).
+     */
+    fun ehQuedaBrusca(antes: Int, depois: Int): Boolean =
+      antes >= MINIMO_PARA_QUEDA_BRUSCA && depois * 2 < antes
+
     fun calcular(atual: EstadoLocal, novo: EstadoMobileV1): ResumoImportacaoEstado =
       ResumoImportacaoEstado(
         versaoAtual = atual.meta?.estadoVersao,

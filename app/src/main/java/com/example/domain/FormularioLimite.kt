@@ -71,7 +71,7 @@ data class FormularioLimite(
   val ativo: Boolean = true,
   val metaDesktopId: String? = null,
   val prazoMeta: String? = null,
-  /** Não é editável: limite importado continua importado, e a próxima importação o sobrescreve. */
+  /** Não é editável: limite importado continua importado, mesmo depois de editado no celular. */
   val origem: OrigemLimite = OrigemLimite.MANUAL,
 ) {
   /** A meta por dia só existe em limite mensal. */

@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.example.domain.ResumoImportacaoEstado
 import kotlinx.coroutines.flow.Flow
 
 /** Tabelas estado_* lidas de uma vez; [transacoes] pode vir recortada, conforme a leitura. */
@@ -24,6 +25,12 @@ interface EstadoDao {
 
   @Query("SELECT * FROM estado_meta LIMIT 1")
   suspend fun buscarMeta(): EstadoMetaEntity?
+
+  @Query("SELECT * FROM estado_eventos ORDER BY eventoId")
+  fun observarEventos(): Flow<List<EstadoEventoEntity>>
+
+  @Query("SELECT COUNT(*) FROM estado_transacoes")
+  suspend fun contarTransacoes(): Int
 
   @Query("SELECT * FROM estado_contas ORDER BY apelido, id")
   suspend fun listarContas(): List<EstadoContaEntity>
@@ -70,6 +77,7 @@ interface EstadoDao {
     meta: EstadoMetaEntity,
     contas: List<EstadoContaEntity>,
     transacoes: List<EstadoTransacaoEntity>,
+    eventos: List<EstadoEventoEntity> = emptyList(),
   ) {
     EstadoContract.exigirVersaoMaisNova(
       nova = meta.estadoVersao,
@@ -78,10 +86,45 @@ interface EstadoDao {
     apagarTransacoes()
     apagarContas()
     apagarMeta()
+    apagarEventos()
     inserirContas(contas)
     inserirTransacoes(transacoes)
+    inserirEventos(eventos)
     inserirMeta(meta)
   }
+
+  /**
+   * [trocarRetrato] sem confirmação do usuário: versão igual ou mais antiga e queda brusca de
+   * transações não gravam nada. A conferência e a troca são uma única transação.
+   */
+  @Transaction
+  suspend fun trocarRetratoSemConfirmacao(
+    meta: EstadoMetaEntity,
+    contas: List<EstadoContaEntity>,
+    transacoes: List<EstadoTransacaoEntity>,
+    eventos: List<EstadoEventoEntity>,
+  ): ResultadoImportacaoEstado {
+    val atual = buscarMeta()?.estadoVersao
+    if (atual != null && meta.estadoVersao <= atual) {
+      return if (meta.estadoVersao == atual) {
+        ResultadoImportacaoEstado.IgnoradoVersaoIgual
+      } else {
+        ResultadoImportacaoEstado.IgnoradoVersaoAntiga
+      }
+    }
+    val antes = contarTransacoes()
+    if (ResumoImportacaoEstado.ehQuedaBrusca(antes, transacoes.size)) {
+      return ResultadoImportacaoEstado.PrecisaConfirmacaoQuedaBrusca(antes, transacoes.size)
+    }
+    trocarRetrato(meta, contas, transacoes, eventos)
+    return ResultadoImportacaoEstado.Importado
+  }
+
+  @Query("DELETE FROM estado_eventos")
+  suspend fun apagarEventos()
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  suspend fun inserirEventos(eventos: List<EstadoEventoEntity>)
 
   @Query("DELETE FROM estado_transacoes")
   suspend fun apagarTransacoes()

@@ -40,7 +40,17 @@ data class LimiteEntity(
   /** Código de OrigemLimite. O padrão da coluna é o mesmo da migração 6 -> 7. */
   @ColumnInfo(defaultValue = "manual")
   val origem: String = OrigemLimite.MANUAL.codigo,
+  /**
+   * true = limite importado que foi salvo de novo no aparelho: a importação não o sobrescreve.
+   * O padrão da coluna é o mesmo da migração 9 -> 10.
+   */
+  @ColumnInfo(defaultValue = "0")
+  val editadoNoCelular: Boolean = false,
 )
+
+/** true = a importação não toca neste limite nem nas categorias dele. */
+internal val LimiteEntity.protegidoDaImportacao: Boolean
+  get() = editadoNoCelular || origem != OrigemLimite.IMPORTADO.codigo
 
 /** Categorias de um limite; nenhuma linha = todas as categorias. */
 @Entity(
@@ -70,8 +80,9 @@ data class LimiteComCategorias(
 )
 
 /**
- * Linhas a gravar para um limite do arquivo. Tudo o que está no contrato sobrescreve [atual],
- * inclusive edições feitas no celular; o que não está (data de criação e vínculo com a meta) fica.
+ * Linhas a gravar para um limite do arquivo. Tudo o que está no contrato sobrescreve [atual]; o que
+ * não está (data de criação e vínculo com a meta) fica. Quem chama não deve gravá-las quando
+ * [atual] for [protegidoDaImportacao].
  */
 internal fun LimiteConfigV1.paraLinhas(
   atual: LimiteEntity?,

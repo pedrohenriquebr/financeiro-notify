@@ -5,6 +5,7 @@ import com.example.data.ConfigMobileV1
 import com.example.data.paraDominio
 import com.example.data.paraLinha
 import com.example.data.paraLinhas
+import com.example.data.protegidoDaImportacao
 
 data class CategoriaRenomeada(val de: String, val para: String)
 
@@ -32,6 +33,11 @@ data class ResumoImportacao(
   val limitesCriados: Int,
   /** Já existem com o mesmo ID e algo muda; os idênticos não contam. */
   val limitesAtualizados: Int,
+  /**
+   * Nomes, como estão no celular, dos limites manuais ou editados nele que o arquivo traz
+   * diferentes: não serão sobrescritos.
+   */
+  val limitesPreservados: List<String>,
   /** null = o arquivo não traz o campo e as regras do celular ficam como estão. */
   val regrasNoArquivo: Int?,
   /** Lembrete do arquivo; null = o arquivo não traz o campo e o do celular fica como está. */
@@ -53,11 +59,14 @@ data class ResumoImportacao(
   val textoRegras: String?
     get() = regrasNoArquivo?.let { if (it == 1) "1 regra importada" else "$it regras importadas" }
 
-  /** Ex.: "2 limites criados, 1 atualizado". null se o arquivo não traz limites. */
+  /**
+   * Ex.: "2 limites criados, 1 atualizado. Limites mantidos como estão no celular (1): Lazer".
+   * null se o arquivo não traz limites.
+   */
   val textoLimites: String?
     get() {
       if (limitesNoArquivo == 0) return null
-      return listOf(limitesCriados to "criado", limitesAtualizados to "atualizado")
+      val mudancas = listOf(limitesCriados to "criado", limitesAtualizados to "atualizado")
         .filter { (total, _) -> total > 0 }
         .mapIndexed { indice, (total, acao) ->
           val plural = if (total == 1) "" else "s"
@@ -65,10 +74,23 @@ data class ResumoImportacao(
           "$total$substantivo $acao$plural"
         }
         .joinToString()
+      val restantes = limitesPreservados.size - MAX_PRESERVADOS
+      val preservados = if (limitesPreservados.isEmpty()) {
+        ""
+      } else {
+        "Limites mantidos como estão no celular (${limitesPreservados.size}): " +
+          limitesPreservados.take(MAX_PRESERVADOS).joinToString() +
+          if (restantes > 0) " e mais $restantes" else ""
+      }
+      return listOf(mudancas, preservados)
+        .filter { it.isNotEmpty() }
+        .joinToString(". ")
         .ifEmpty { "Nenhuma mudança nos limites." }
     }
 
   companion object {
+    private const val MAX_PRESERVADOS = 5
+
     /** Compara sempre pelo ID da categoria, nunca pelo nome. */
     fun calcular(atual: ConfigLocal, nova: ConfigMobileV1): ResumoImportacao {
       val atuais = atual.categorias.associateBy { it.id }
@@ -79,6 +101,25 @@ data class ResumoImportacao(
 
       val limitesAtuais = atual.limites.associateBy { it.limite.id }
       val nomesCategorias = nova.categorias.associate { it.id to it.nome }
+
+      // Limites que já existem e que o arquivo traz diferentes, protegidos ou não.
+      val diferentes = nova.limites.mapNotNull { limite ->
+        val antes = limitesAtuais[limite.id] ?: return@mapNotNull null
+        val depois = limite.paraLinhas(antes.limite, nomesCategorias, antes.limite.criadoEmMs)
+        // Num limite protegido, só conta diferença de conteúdo, não de origem ou de marca.
+        val doArquivo = if (antes.limite.protegidoDaImportacao) {
+          depois.limite.copy(
+            origem = antes.limite.origem,
+            editadoNoCelular = antes.limite.editadoNoCelular,
+          )
+        } else {
+          depois.limite
+        }
+        antes.limite.takeIf {
+          it != doArquivo || antes.categorias.toSet() != depois.categorias.toSet()
+        }
+      }
+      val (preservados, atualizados) = diferentes.partition { it.protegidoDaImportacao }
 
       return ResumoImportacao(
         versaoAtual = atual.estado?.configVersao,
@@ -107,11 +148,8 @@ data class ResumoImportacao(
         metasDepois = nova.metas.size,
         limitesNoArquivo = nova.limites.size,
         limitesCriados = nova.limites.count { it.id !in limitesAtuais },
-        limitesAtualizados = nova.limites.count { limite ->
-          val antes = limitesAtuais[limite.id] ?: return@count false
-          val depois = limite.paraLinhas(antes.limite, nomesCategorias, antes.limite.criadoEmMs)
-          antes.limite != depois.limite || antes.categorias.toSet() != depois.categorias.toSet()
-        },
+        limitesAtualizados = atualizados.size,
+        limitesPreservados = preservados.map { it.nome },
         regrasNoArquivo = nova.regras?.size,
         lembreteNoArquivo = nova.lembreteAlmoco?.paraDominio(),
         lembreteMantido = nova.lembreteAlmoco

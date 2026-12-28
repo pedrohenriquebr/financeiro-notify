@@ -8,6 +8,18 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [Não lançado]
+
+### Adicionado
+
+- Situação das decisões enviadas ao desktop (aplicadas, pendentes e rejeitadas, com os motivos) no cartão do retrato em Ajustes, quando o arquivo as traz
+- Aviso antes de confirmar um retrato com menos da metade das transações do atual (a partir de 20 transações)
+- Base para a importação automática, ainda desligada: versão igual ou antiga é ignorada e queda brusca de transações pede confirmação
+
+### Alterado
+
+- Limites editados no celular, e limites criados nele, não são mais sobrescritos ao importar a configuração
+
 ## [1.8.0] - 2026-12-28
 
 ### Adicionado
