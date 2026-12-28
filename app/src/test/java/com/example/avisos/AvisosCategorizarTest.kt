@@ -21,6 +21,7 @@ import com.example.data.EventoDecisaoEntity
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
 import com.example.domain.DadosFicticios.registro
+import com.example.domain.DadosFicticios.regra
 import com.example.domain.NaturezaMovimento
 import com.example.listener.RawNotificationPayload
 import kotlinx.coroutines.CoroutineScope
@@ -155,6 +156,21 @@ class AvisosCategorizarTest {
     assertEquals("cat-cafe", evento.categoriaId)
     assertEquals("Café", evento.categoriaNome)
     assertEquals(7L, evento.configVersao)
+  }
+
+  @Test
+  fun `regra importada aparece no aviso e so grava ao confirmar`() = runTest {
+    prepararSugestao()
+    db.configDao().inserirRegras(listOf(regra("regra-1", "*UBER*", "cat-cafe")))
+    val novo = registro("novo", estabelecimento = null)
+      .copy(texto = "Compra aprovada de R$ 12,00 em UBER* TRIP no dia 28/12")
+    capturar(novo)
+
+    assertEquals(listOf("Confirmar: Café", "Outra"), avisoAtivo().actions.map { it.title.toString() })
+    assertEquals(emptyList<EventoDecisaoEntity>(), eventosDe(novo))
+
+    avisos.confirmar("novo", "cat-cafe")
+    assertEquals("gasto", eventosDe(novo).single().natureza)
   }
 
   @Test

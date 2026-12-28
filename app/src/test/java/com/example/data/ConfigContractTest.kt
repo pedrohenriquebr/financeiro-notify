@@ -2,6 +2,8 @@ package com.example.data
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +24,7 @@ class ConfigContractTest {
         CategoriaConfigV1(CAFE, "Café", ALIMENTACAO, "despesa", "variavel", false),
         CategoriaConfigV1(SALARIO, "Salário fictício", null, "receita", "fixa", false),
         CategoriaConfigV1(ANTIGA, "Categoria antiga fictícia", null, "despesa", "variavel", true),
+        CategoriaConfigV1(TRANSPORTE, "Transporte", null, "despesa", "variavel", false),
       ),
       orcamento = listOf(OrcamentoConfigV1(ALIMENTACAO, "Alimentação", 2027, 1, 90_000L)),
       metas = listOf(MetaConfigV1("meta-1", "Reserva fictícia", 1_000_000L, "2027-12-31")),
@@ -40,9 +43,119 @@ class ConfigContractTest {
           pausado = false,
         ),
       ),
+      regras = listOf(
+        regra("regra-1", "*UBER*", "wildcard", TRANSPORTE, prioridade = 10),
+        regra("regra-2", "shark|tubarao", "regex", ALIMENTACAO, prioridade = 20),
+        regra("regra-3", "*99 FOOD*", "wildcard", ALIMENTACAO, prioridade = 30),
+      ),
     )
     assertEquals(esperado, ConfigContract.interpretar(fixture))
   }
+
+  @Test
+  fun `arquivo sem regras continua valido e difere de lista vazia`() {
+    val semCampo = fixture.substringBefore(", \"regras\"") + "}"
+    assertNull(ConfigContract.interpretar(semCampo).regras)
+    assertEquals(
+      ConfigContract.interpretar(fixture).copy(regras = null),
+      ConfigContract.interpretar(semCampo),
+    )
+
+    val vazia = fixture.substringBefore(", \"regras\"") + ", \"regras\": []}"
+    assertEquals(emptyList<RegraConfigV1>(), ConfigContract.interpretar(vazia).regras)
+  }
+
+  @Test
+  fun `aceita regra com todos os campos opcionais preenchidos ou nulos`() {
+    val completa = comRegra(
+      """"natureza": "receita", "sinal": 1, "minCentavos": 100, "maxCentavos": 100, "contaId": "conta-42""""
+    )
+    val regra = ConfigContract.interpretar(completa).regras!!.single()
+    assertEquals("receita", regra.natureza)
+    assertEquals(1, regra.sinal)
+    assertEquals(100L, regra.minCentavos)
+    assertEquals(100L, regra.maxCentavos)
+    assertEquals("conta-42", regra.contaId)
+
+    val qualquer = comRegra(
+      """"natureza": null, "sinal": null, "minCentavos": null, "maxCentavos": null, "contaId": null"""
+    )
+    val livre = ConfigContract.interpretar(qualquer).regras!!.single()
+    assertNull(livre.natureza)
+    assertNull(livre.sinal)
+  }
+
+  @Test
+  fun `recusa regras invalidas`() {
+    assertRecusa("regra sem ID", trocar("\"regra-1\"", "\" \""))
+    assertRecusa("regras com ID repetido", trocar("\"regra-1\"", "\"regra-2\""))
+    assertRecusa("sem padrão", trocar("\"*UBER*\"", "\" \""))
+    assertRecusa("tipo de padrão", trocar("\"regex\"", "\"glob\""))
+    assertRecusa(
+      "categoria que não existe",
+      trocar("\"wildcard\", \"categoriaId\": \"$TRANSPORTE\"", "\"wildcard\", \"categoriaId\": \"x\""),
+    )
+
+    val validos = mapOf(
+      "natureza" to "\"gasto\"",
+      "sinal" to "-1",
+      "minCentavos" to "null",
+      "maxCentavos" to "null",
+      "contaId" to "null",
+    )
+    fun com(vararg trocas: Pair<String, String>): String =
+      comRegra((validos + trocas).entries.joinToString { "\"${it.key}\": ${it.value}" })
+    // O texto de base é válido: cada recusa abaixo vem só do campo trocado.
+    ConfigContract.interpretar(com())
+
+    assertRecusa("natureza inválida", com("natureza" to "\"transferencia_propria\""))
+    assertRecusa("sinal inválido", com("sinal" to "0"))
+    assertRecusa("sinal inválido", com("sinal" to "2"))
+    assertRecusa("faixa de valor negativa", com("minCentavos" to "-1"))
+    assertRecusa("faixa de valor negativa", com("maxCentavos" to "-1"))
+    assertRecusa("mínimo maior", com("minCentavos" to "200", "maxCentavos" to "100"))
+    assertRecusa("conta inválida", com("contaId" to "\"conta-\""))
+    assertRecusa("conta inválida", com("contaId" to "\"42\""))
+    // Sem o campo, a regra valeria para qualquer conta sem ninguém perceber.
+    assertRecusa("incompleto", com("contaId" to "null").replace(", \"contaId\": null", ""))
+  }
+
+  @Test
+  fun `recusa regex invalida sem mostrar o padrao, mas wildcard sempre compila`() {
+    val invalida = trocar("\"shark|tubarao\"", "\"sigilo[a-\"")
+    assertRecusa("expressão", invalida)
+    val erro = assertThrows(ConfigRecusadaException::class.java) { ConfigContract.interpretar(invalida) }
+    assertTrue(erro.message!!.contains("regra-2"))
+    assertFalse(erro.message!!.contains("sigilo"))
+
+    ConfigContract.interpretar(trocar("\"*UBER*\"", "\"*[a-(*\""))
+  }
+
+  private fun regra(
+    id: String,
+    padrao: String,
+    tipo: String,
+    categoriaId: String,
+    prioridade: Int,
+  ) = RegraConfigV1(
+    id = id,
+    padrao = padrao,
+    tipoPadrao = tipo,
+    categoriaId = categoriaId,
+    natureza = "gasto",
+    sinal = -1,
+    prioridade = prioridade,
+    ativa = true,
+    minCentavos = null,
+    maxCentavos = null,
+    contaId = null,
+  )
+
+  /** A fixture com uma única regra; [campos] são os que aceitam null. */
+  private fun comRegra(campos: String): String =
+    fixture.substringBefore(", \"regras\"") +
+      ", \"regras\": [{\"id\": \"regra-9\", \"padrao\": \"*a*\", \"tipoPadrao\": \"wildcard\", " +
+      "\"categoriaId\": \"$ALIMENTACAO\", \"prioridade\": 1, \"ativa\": true, $campos}]}"
 
   @Test
   fun `recusa schemaVersion desconhecido mesmo com o restante em outro formato`() {
@@ -93,7 +206,10 @@ class ConfigContractTest {
 
   @Test
   fun `recusa orcamento e metas invalidos`() {
-    assertRecusa("categoria que não existe", trocar("\"categoriaId\": \"$ALIMENTACAO\"", "\"categoriaId\": \"x\""))
+    assertRecusa(
+      "categoria que não existe",
+      trocar("\"categoriaId\": \"$ALIMENTACAO\", \"itemNome\"", "\"categoriaId\": \"x\", \"itemNome\""),
+    )
     assertRecusa("mês ou ano", trocar("\"mes\": 1", "\"mes\": 13"))
     assertRecusa("mês ou ano", trocar("\"mes\": 1", "\"mes\": 0"))
     assertRecusa("valor negativo", trocar("90000", "-1"))
@@ -105,7 +221,7 @@ class ConfigContractTest {
   fun `arquivo sem limites continua valido`() {
     val antigo = fixture.substringBefore(", \"limites\"") + "}"
     assertEquals(
-      ConfigContract.interpretar(fixture).copy(limites = emptyList()),
+      ConfigContract.interpretar(fixture).copy(limites = emptyList(), regras = null),
       ConfigContract.interpretar(antigo),
     )
   }
@@ -142,7 +258,7 @@ class ConfigContractTest {
 
   @Test
   fun `recusa ID de limite repetido`() {
-    val limite = fixture.substringAfter("\"limites\": [").substringBeforeLast("]}")
+    val limite = fixture.substringAfter("\"limites\": [").substringBefore("], \"regras\"")
     assertRecusa("limites com ID repetido", trocar(limite, "$limite, $limite"))
   }
 
@@ -196,6 +312,7 @@ class ConfigContractTest {
     const val CAFE = "22222222-2222-4222-8222-222222222222"
     const val SALARIO = "33333333-3333-4333-8333-333333333333"
     const val ANTIGA = "44444444-4444-4444-8444-444444444444"
+    const val TRANSPORTE = "55555555-5555-4555-8555-555555555555"
   }
 }
 

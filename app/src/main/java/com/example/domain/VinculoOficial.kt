@@ -50,9 +50,7 @@ object VinculoOficial {
   ): Map<String, EstadoTransacaoEntity> {
     if (transacoes.isEmpty()) return emptyMap()
     val oficiaisPorValor = transacoes.groupBy { it.valorCentavos }
-    val nomesPorConta = contas.associate { conta ->
-      conta.id to listOfNotNull(conta.banco, conta.apelido).map { normalizarNome(it) }
-    }
+    val nomesPorConta = contas.associate { it.id to nomesDaConta(it) }
 
     val movimentosPorGrupo = registros
       .filter { podeVincular(it) }
@@ -109,6 +107,13 @@ object VinculoOficial {
     val captura = Instant.ofEpochMilli(registro.quandoMs).atZone(zoneId).toLocalDate()
     return abs(ChronoUnit.DAYS.between(captura, LocalDate.parse(oficial.data))) <= JANELA_DIAS
   }
+
+  /** O banco da captura corresponde ao banco ou ao apelido da conta; usado também em [MotorRegras]. */
+  internal fun contaCompativel(banco: String, conta: EstadoContaEntity): Boolean =
+    contaCompativel(banco, nomesDaConta(conta))
+
+  private fun nomesDaConta(conta: EstadoContaEntity): List<String> =
+    listOfNotNull(conta.banco, conta.apelido).map { normalizarNome(it) }
 
   /** Compara palavras inteiras: "inter" está em "Banco Inter", mas não em "Internacional". */
   private fun contaCompativel(banco: String, nomesDaConta: List<String>): Boolean {

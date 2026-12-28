@@ -21,7 +21,7 @@ import java.io.File
 import java.lang.reflect.Proxy
 
 /**
- * Migrações v1 -> v2 -> v3 -> v4 -> v5 -> v6 -> v7 (dados FICTICIOS).
+ * Migrações da v1 à v8 (dados FICTICIOS).
  *
  * O banco v1 é montado em arquivo com o SQL do esquema exportado (schemas/.../1.json), lido do
  * disco porque testes unitários rodam com o módulo app como diretório de trabalho. Assim não é
@@ -271,6 +271,67 @@ class AppDatabaseMigrationTest {
         audivel = true,
       )
       assertEquals(listOf(alerta), db.alertasLimiteDao().listar())
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `migracao da v7 preserva a configuracao e os limites e cria as regras vazias`() = runTest {
+    criarBancoV7()
+
+    val db = AppDatabase.criar(context)
+    try {
+      assertEquals(listOf(EVENTO), db.decisoesDao().observarEventos().first())
+      assertEquals(listOf("conta-1"), db.estadoDao().lerRetrato().contas.map { it.id })
+      assertEquals(1, db.alertasLimiteDao().listar().size)
+
+      val configDao = db.configDao()
+      val antes = configDao.lerConfiguracao()
+      assertEquals(listOf("c-1"), antes.categorias.map { it.id })
+      assertEquals("importado", antes.limites.single().limite.origem)
+      assertEquals(emptyList<ConfigRegraEntity>(), antes.regras)
+
+      // Cobre as colunas preenchidas e as nulas.
+      val cheia = ConfigRegraEntity(
+        id = "regra-1",
+        padrao = "*exemplo*",
+        tipoPadrao = "wildcard",
+        categoriaId = "c-1",
+        natureza = "gasto",
+        sinal = -1,
+        prioridade = 10,
+        ativa = true,
+        minCentavos = 1L,
+        maxCentavos = 2L,
+        contaId = "conta-1",
+        ordem = 0,
+      )
+      val nula = cheia.copy(
+        id = "regra-2",
+        natureza = null,
+        sinal = null,
+        ativa = false,
+        minCentavos = null,
+        maxCentavos = null,
+        contaId = null,
+        ordem = 1,
+      )
+      configDao.inserirRegras(listOf(nula, cheia))
+      assertEquals(listOf(cheia, nula), configDao.listarRegras())
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Banco v6 com a migração 6 -> 7 do app aplicada e o limite marcado como importado. */
+  private fun criarBancoV7() {
+    criarBancoV6()
+    val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(AppDatabase.DB_NAME), null)
+    try {
+      AppDatabase.MIGRATION_6_7.migrate(comoSupport(db))
+      db.execSQL("UPDATE limites SET origem = 'importado'")
+      db.version = 7
     } finally {
       db.close()
     }

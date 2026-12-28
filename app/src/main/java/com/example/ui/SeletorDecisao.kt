@@ -52,7 +52,7 @@ internal fun SeletorDecisao(
 ) {
   val naturezaSalva = NaturezaMovimento.deCodigo(decisaoAtual?.natureza)
   var natureza by rememberSaveable(registro.id, decisaoAtual?.eventoId) {
-    mutableStateOf(naturezaSalva ?: EscolhaNatureza.inicial(registro))
+    mutableStateOf(naturezaSalva ?: escolha.naturezaSugerida ?: EscolhaNatureza.inicial(registro))
   }
   var categoriaId by rememberSaveable(registro.id, decisaoAtual?.eventoId) {
     mutableStateOf(decisaoAtual?.categoriaId)
@@ -77,6 +77,7 @@ internal fun SeletorDecisao(
     SugestaoCard(
       sugestao = escolha.sugestao?.takeIf { it.id != decisaoAtual?.categoriaId },
       natureza = marcada ?: EscolhaNatureza.peloSinal(registro),
+      deRegra = escolha.sugestaoDeRegra,
       onConfirmar = onConfirmar,
     )
 
@@ -161,6 +162,7 @@ internal fun SeletorDecisao(
 private fun SugestaoCard(
   sugestao: OpcaoCategoria?,
   natureza: NaturezaMovimento?,
+  deRegra: Boolean,
   onConfirmar: (NaturezaMovimento, OpcaoCategoria?) -> Unit,
 ) {
   if (sugestao == null || natureza == null || !EscolhaNatureza.aceitaCategoria(natureza)) return
@@ -173,7 +175,11 @@ private fun SugestaoCard(
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Text(
-        text = "Última categoria usada neste estabelecimento",
+        text = if (deRegra) {
+          "Sugestão de uma regra do desktop"
+        } else {
+          "Última categoria usada neste estabelecimento"
+        },
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onPrimaryContainer,
       )

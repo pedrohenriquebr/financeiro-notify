@@ -4,13 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.ConfigCategoriaEntity
+import com.example.data.ConfigRegraEntity
 import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
+import com.example.data.EstadoContaEntity
 import com.example.data.EstadoRepository
 import com.example.data.EventoDecisaoEntity
 import com.example.data.FinanceiroDao
 import com.example.data.NotificationRecordEntity
 import com.example.domain.EscolhaCategoria
+import com.example.domain.GrupoAvisos
+import com.example.domain.MotorRegras
 import com.example.domain.Movimento
 import com.example.domain.NaturezaMovimento
 import com.example.domain.OpcaoCategoria
@@ -47,6 +51,10 @@ data class EscolhaUiState(
   val categorias: List<ConfigCategoriaEntity> = emptyList(),
   val sugestao: OpcaoCategoria? = null,
   val recentes: List<OpcaoCategoria> = emptyList(),
+  /** true = [sugestao] vem de uma regra do desktop, e não da última decisão no estabelecimento. */
+  val sugestaoDeRegra: Boolean = false,
+  /** Natureza da regra, já marcada ao abrir; null = padrão pelo tipo do aviso. */
+  val naturezaSugerida: NaturezaMovimento? = null,
 )
 
 data class RevisarUiState(
@@ -90,6 +98,8 @@ class RevisarViewModel(
     val configImportada: Boolean,
     /** Grupos que já têm transação oficial; não são pendência. */
     val vinculados: Set<String>,
+    val regras: List<ConfigRegraEntity>,
+    val contas: List<EstadoContaEntity>,
   )
 
   /** [foco]: grupo que deve ir para a tela assim que estiver na fila. */
@@ -99,16 +109,18 @@ class RevisarViewModel(
   private val dados: Flow<Dados> = combine(
     dao.observarPorPeriodo(inicioMs = 0L, fimMs = Long.MAX_VALUE),
     decisoesRepository.observarDecisoesVigentes(),
-    configRepository.observarCategorias(),
+    combine(configRepository.observarCategorias(), configRepository.observarRegras()) { c, r -> c to r },
     configRepository.observarEstado(),
     estadoRepository.observarRetrato(),
-  ) { registros, vigentes, categorias, estado, retrato ->
+  ) { registros, vigentes, (categorias, regras), estado, retrato ->
     Dados(
       registros = registros,
       vigentes = vigentes,
       categorias = categorias,
       configImportada = estado != null,
       vinculados = VinculoOficial.gruposVinculados(registros, retrato),
+      regras = regras,
+      contas = retrato.contas,
     )
   }
 
@@ -234,17 +246,33 @@ class RevisarViewModel(
     }
   }
 
-  private fun montarEscolha(dados: Dados, registro: NotificationRecordEntity?) = EscolhaUiState(
-    configImportada = dados.configImportada,
-    categorias = dados.categorias,
-    sugestao = EscolhaCategoria.sugerir(
+  /**
+   * A regra do desktop vence a última decisão no estabelecimento, mas só enquanto o grupo não tem
+   * decisão. Regra de transferência não oferece atalho; ver SugestaoRegra.transferencia.
+   */
+  private fun montarEscolha(dados: Dados, registro: NotificationRecordEntity?): EscolhaUiState {
+    val daRegra = registro
+      ?.takeIf { GrupoAvisos.grupoId(it) !in dados.vigentes }
+      ?.let { MotorRegras.sugerir(it, dados.regras, dados.categorias, dados.contas) }
+    val sugestao = if (daRegra != null) {
+      daRegra.categoria.takeUnless { daRegra.transferencia }
+    } else {
+      EscolhaCategoria.sugerir(
+        categorias = dados.categorias,
+        estabelecimento = registro?.estabelecimento,
+        decisoesVigentes = dados.vigentes.values,
+        registros = dados.registros,
+      )
+    }
+    return EscolhaUiState(
+      configImportada = dados.configImportada,
       categorias = dados.categorias,
-      estabelecimento = registro?.estabelecimento,
-      decisoesVigentes = dados.vigentes.values,
-      registros = dados.registros,
-    ),
-    recentes = EscolhaCategoria.recentes(dados.categorias, dados.vigentes.values),
-  )
+      sugestao = sugestao,
+      recentes = EscolhaCategoria.recentes(dados.categorias, dados.vigentes.values),
+      sugestaoDeRegra = daRegra != null,
+      naturezaSugerida = daRegra?.natureza,
+    )
+  }
 
   private fun montarDetalhe(dados: Dados, registroId: String): DetalheUiState {
     val registro = dados.registros.firstOrNull { it.id == registroId }

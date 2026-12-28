@@ -49,6 +49,34 @@ data class ConfigMetaEntity(
   val prazo: String,
 )
 
+/**
+ * Regra de categorização do desktop. Exceção à troca por inteiro: um arquivo antigo, sem o campo
+ * `regras`, mantém as que já estão aqui, e a categoria delas pode ter saído de config_categorias.
+ */
+@Entity(tableName = "config_regras")
+data class ConfigRegraEntity(
+  @PrimaryKey
+  val id: String,
+  val padrao: String,
+  /** Código de TipoPadraoRegra. */
+  val tipoPadrao: String,
+  val categoriaId: String,
+  /** "gasto", "receita" ou null = sem natureza sugerida. */
+  val natureza: String?,
+  /** -1 = só saída, 1 = só entrada, null = qualquer. */
+  val sinal: Int?,
+  /** A menor vence. */
+  val prioridade: Int,
+  val ativa: Boolean,
+  /** Faixa sobre o valor absoluto, com os extremos incluídos. */
+  val minCentavos: Long?,
+  val maxCentavos: Long?,
+  /** ID em estado_contas; null = qualquer conta. */
+  val contaId: String?,
+  /** Posição no arquivo, para desempatar a prioridade. */
+  val ordem: Int,
+)
+
 /** Linha única com a versão importada; ausente antes da primeira importação. */
 @Entity(tableName = "config_estado")
 data class ConfigEstadoEntity(

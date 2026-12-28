@@ -8,7 +8,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.AppDatabase
 import com.example.data.AppPreferencesStore
 import com.example.data.CategoriaConfigV1
+import com.example.data.ConfigCategoriaEntity
 import com.example.data.ConfigMobileV1
+import com.example.data.ConfigRegraEntity
 import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
 import com.example.data.EstadoContaEntity
@@ -18,6 +20,7 @@ import com.example.data.EstadoTransacaoEntity
 import com.example.data.EventoDecisaoEntity
 import com.example.domain.DadosFicticios.AGORA_MS
 import com.example.domain.DadosFicticios.registro
+import com.example.domain.DadosFicticios.regra
 import com.example.domain.EscolhaCategoria
 import com.example.domain.MotivoForaDaSoma
 import com.example.domain.NaturezaMovimento
@@ -138,6 +141,56 @@ class RevisarViewModelTest {
   }
 
   @Test
+  fun `regra vence a ultima decisao, marca a natureza e nao grava sozinha`() = runTest {
+    importarConfig(regra("regra-1", "*loja*", "cat-regra", natureza = "receita"))
+    inserirDois()
+    observar()
+
+    val estado = aguardar { it.atual?.registro == novo && it.escolha.sugestaoDeRegra }
+    assertEquals("cat-regra", estado.escolha.sugestao?.id)
+    assertEquals(NaturezaMovimento.RECEITA, estado.escolha.naturezaSugerida)
+    assertEquals(0, eventos().size)
+
+    // A decisão do usuário contraria a regra; a pendência seguinte continua com a regra.
+    val exemplo = EscolhaCategoria.opcoes(estado.escolha.categorias).first { it.id == "cat-exemplo" }
+    viewModel.confirmar(novo, NaturezaMovimento.GASTO, exemplo)
+    val depois = aguardar { it.total == 1 }
+    assertEquals(antigo, depois.atual?.registro)
+    assertEquals("cat-regra", depois.escolha.sugestao?.id)
+    assertEquals(1, eventos().size)
+  }
+
+  @Test
+  fun `grupo decidido nao recebe sugestao de regra no detalhe`() = runTest {
+    importarConfig(regra("regra-1", "*loja*", "cat-regra"))
+    db.financeiroDao().inserirRegistro(novo)
+    backgroundScope.launch { viewModel.detalheState.collect {} }
+    viewModel.abrirDetalhe("novo")
+    val antes = viewModel.detalheState.first { it.escolha.sugestaoDeRegra }
+    assertEquals("cat-regra", antes.escolha.sugestao?.id)
+
+    val exemplo = EscolhaCategoria.opcoes(antes.escolha.categorias).first { it.id == "cat-exemplo" }
+    viewModel.confirmar(novo, NaturezaMovimento.GASTO, exemplo)
+
+    val depois = viewModel.detalheState.first { it.movimento?.decisao != null }
+    assertEquals("cat-exemplo", depois.movimento?.decisao?.categoriaId)
+    assertEquals(false, depois.escolha.sugestaoDeRegra)
+    assertNull(depois.escolha.naturezaSugerida)
+    assertEquals("cat-exemplo", depois.escolha.sugestao?.id)
+  }
+
+  @Test
+  fun `regra de transferencia nao oferece atalho`() = runTest {
+    importarConfig(regra("regra-1", "*loja*", "cat-entre-contas", natureza = null))
+    db.financeiroDao().inserirRegistro(novo)
+    observar()
+
+    val estado = aguardar { it.escolha.sugestaoDeRegra }
+    assertNull(estado.escolha.sugestao)
+    assertNull(estado.escolha.naturezaSugerida)
+  }
+
+  @Test
   fun `sem configuracao salva so a natureza`() = runTest {
     db.financeiroDao().inserirRegistro(novo)
     observar()
@@ -252,6 +305,17 @@ class RevisarViewModelTest {
   }
 
   private suspend fun eventos() = db.decisoesDao().observarEventos().first()
+
+  /** Acrescenta as categorias usadas pelos testes de regra e grava [regra]. */
+  private suspend fun importarConfig(regra: ConfigRegraEntity) {
+    fun categoria(id: String, tipo: String) =
+      ConfigCategoriaEntity(id, "Categoria $id", null, tipo, "variavel", false)
+    importarConfig()
+    db.configDao().inserirCategorias(
+      listOf(categoria("cat-regra", "despesa"), categoria("cat-entre-contas", "transferencia"))
+    )
+    db.configDao().inserirRegras(listOf(regra))
+  }
 
   private suspend fun importarConfig() = configRepository.importar(
     ConfigMobileV1(

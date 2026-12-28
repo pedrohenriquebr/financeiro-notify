@@ -72,7 +72,7 @@ class ConfigRepositoryRoomTest {
   @Test
   fun `previa nao grava e a confirmacao grava tudo`() = runTest {
     val previa = importador.preparar(arquivo(ConfigFixture.texto()))
-    assertEquals(3, previa.resumo.novas.size)
+    assertEquals(4, previa.resumo.novas.size)
     assertNull(repository.observarEstado().first())
     assertEquals(emptyList<ConfigCategoriaEntity>(), repository.observarCategorias().first())
 
@@ -82,7 +82,7 @@ class ConfigRepositoryRoomTest {
       ConfigEstadoEntity(configVersao = 12L, geradoEm = "2026-12-28T12:00:00Z", importadoEmMs = AGORA),
       repository.observarEstado().first(),
     )
-    assertEquals(4, repository.observarCategorias().first().size)
+    assertEquals(5, repository.observarCategorias().first().size)
     assertEquals(90_000L, repository.observarOrcamento().first().single().planejadoCentavos)
     assertEquals("2027-12-31", repository.observarMetas().first().single().prazo)
   }
@@ -291,6 +291,75 @@ class ConfigRepositoryRoomTest {
   }
 
   @Test
+  fun `importacao grava as regras e a seguinte troca o conjunto inteiro`() = runTest {
+    val previa = importador.preparar(arquivo(ConfigFixture.texto()))
+    assertEquals("3 regras importadas", previa.resumo.textoRegras)
+    repository.importar(previa.config)
+
+    val regras = regras()
+    assertEquals(listOf("regra-1", "regra-2", "regra-3"), regras.map { it.id })
+    assertEquals(
+      ConfigRegraEntity(
+        id = "regra-1",
+        padrao = "*UBER*",
+        tipoPadrao = "wildcard",
+        categoriaId = "55555555-5555-4555-8555-555555555555",
+        natureza = "gasto",
+        sinal = -1,
+        prioridade = 10,
+        ativa = true,
+        minCentavos = null,
+        maxCentavos = null,
+        contaId = null,
+        ordem = 0,
+      ),
+      regras.first(),
+    )
+
+    val segunda = previa.config.regras!![1].copy(padrao = "outro", ativa = false)
+    val nova = previa.config.copy(configVersao = 13L, regras = listOf(segunda))
+    assertEquals("1 regra importada", repository.resumir(nova).textoRegras)
+    repository.importar(nova)
+
+    val unica = regras().single()
+    assertEquals("regra-2", unica.id)
+    assertEquals("outro", unica.padrao)
+    assertEquals(false, unica.ativa)
+    assertEquals(0, unica.ordem)
+  }
+
+  @Test
+  fun `arquivo sem o campo mantem as regras e lista vazia apaga todas`() = runTest {
+    val fixture = importarFixture()
+    val antes = regras()
+    assertEquals(3, antes.size)
+
+    val semCampo = fixture.copy(configVersao = 13L, regras = null)
+    assertNull(repository.resumir(semCampo).textoRegras)
+    repository.importar(semCampo)
+    assertEquals(antes, regras())
+
+    val vazia = fixture.copy(configVersao = 14L, regras = emptyList())
+    assertEquals("0 regras importadas", repository.resumir(vazia).textoRegras)
+    repository.importar(vazia)
+    assertEquals(emptyList<ConfigRegraEntity>(), regras())
+  }
+
+  @Test
+  fun `falha ao gravar regra desfaz a importacao inteira`() = runTest {
+    val fixture = importarFixture()
+    val anterior = db.configDao().lerConfiguracao()
+
+    // ID repetido, sem passar pela validação: falha depois de apagar as regras atuais.
+    val regra = fixture.regras!!.first()
+    val comFalha = fixture.copy(configVersao = 13L, metas = emptyList(), regras = listOf(regra, regra))
+    val erro = runCatching { repository.importar(comFalha) }.exceptionOrNull()
+
+    assertNotNull(erro)
+    assertEquals(anterior, db.configDao().lerConfiguracao())
+  }
+
+  @Test
   fun `sugestao e recentes usam as decisoes gravadas`() = runTest {
     val config = importarFixture()
     val cafe = config.categorias.first { it.nome == "Café" }
@@ -310,6 +379,8 @@ class ConfigRepositoryRoomTest {
   }
 
   private suspend fun limites(): List<Limite> = limitesRepository.observarLimites().first()
+
+  private suspend fun regras(): List<ConfigRegraEntity> = repository.observarRegras().first()
 
   private suspend fun importarFixture(): ConfigMobileV1 {
     val config = ConfigContract.interpretar(ConfigFixture.texto())
