@@ -2,15 +2,21 @@ package com.example.ui
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
 import com.example.data.AppPrefsSnapshot
+import com.example.data.ConfigEstadoEntity
+import com.example.data.ConfigMobileV1
+import com.example.data.ConfigRecusadaException
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
+import com.example.domain.ResumoImportacao
 import com.example.sync.InteractiveAuthResult
 import com.example.sync.SyncRunResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -50,6 +56,16 @@ data class AppUiState(
   val oldSentCountForCleanup: Int = 0,
   val isWorking: Boolean = false,
   val feedbackMessage: String? = null,
+)
+
+/** Seção "Configuração do desktop" em Ajustes. */
+data class ConfigUiState(
+  /** Configuração em uso; null antes da primeira importação. */
+  val atual: ConfigEstadoEntity? = null,
+  val ocupado: Boolean = false,
+  /** Preenchido enquanto aguarda Confirmar ou Cancelar. */
+  val resumo: ResumoImportacao? = null,
+  val erro: String? = null,
 )
 
 sealed interface UiEvent {
@@ -150,6 +166,65 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
     started = SharingStarted.WhileSubscribed(5_000),
     initialValue = AppUiState(),
   )
+
+  /** Arquivo já validado, à espera da confirmação. */
+  private var configPendente: ConfigMobileV1? = null
+  private val importacaoFlow = MutableStateFlow(ConfigUiState())
+
+  val configState: StateFlow<ConfigUiState> = combine(
+    container.configRepository.observarEstado(),
+    importacaoFlow,
+  ) { atual, importacao ->
+    importacao.copy(atual = atual)
+  }.stateIn(
+    scope = viewModelScope,
+    started = SharingStarted.WhileSubscribed(5_000),
+    initialValue = ConfigUiState(),
+  )
+
+  /** Lê e valida o arquivo escolhido; só prepara o resumo, sem gravar. */
+  fun prepararImportacaoConfig(uri: Uri) {
+    if (importacaoFlow.value.ocupado) return
+    configPendente = null
+    importacaoFlow.value = ConfigUiState(ocupado = true)
+    viewModelScope.launch {
+      importacaoFlow.value = try {
+        val previa = container.configImportador.preparar(uri)
+        configPendente = previa.config
+        ConfigUiState(resumo = previa.resumo)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: ConfigRecusadaException) {
+        ConfigUiState(erro = e.message)
+      } catch (e: Exception) {
+        ConfigUiState(erro = "Não foi possível preparar a importação. Nada foi alterado.")
+      }
+    }
+  }
+
+  fun confirmarImportacaoConfig() {
+    val config = configPendente ?: return
+    configPendente = null
+    importacaoFlow.value = ConfigUiState(ocupado = true)
+    viewModelScope.launch {
+      importacaoFlow.value = try {
+        container.configRepository.importar(config)
+        emitMessage("Configuração versão ${config.configVersao} importada.")
+        ConfigUiState()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: ConfigRecusadaException) {
+        ConfigUiState(erro = e.message)
+      } catch (e: Exception) {
+        ConfigUiState(erro = "Falha ao gravar. A configuração anterior foi mantida.")
+      }
+    }
+  }
+
+  fun cancelarImportacaoConfig() {
+    configPendente = null
+    importacaoFlow.value = ConfigUiState()
+  }
 
   fun updatePermissionState(granted: Boolean) {
     permissionGrantedFlow.value = granted

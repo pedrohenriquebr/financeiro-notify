@@ -4,6 +4,8 @@ import android.content.Context
 import com.example.data.AppDatabase
 import com.example.data.AppPreferencesStore
 import com.example.data.CaptureRepository
+import com.example.data.ConfigImportador
+import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
 import com.example.data.FinanceiroDao
 import com.example.sync.DriveApiClient
@@ -33,6 +35,17 @@ class AppContainer(context: Context) {
   val decisoesRepository: DecisoesRepository = DecisoesRepository(
     dao = database.decisoesDao(),
     prefs = preferencesStore,
+  )
+
+  val configRepository: ConfigRepository = ConfigRepository(
+    dao = database.configDao(),
+    decisoesDao = database.decisoesDao(),
+    decisoesRepository = decisoesRepository,
+  )
+
+  val configImportador: ConfigImportador = ConfigImportador(
+    contentResolver = appContext.contentResolver,
+    repository = configRepository,
   )
 
   val syncEngine: SyncEngine = SyncEngine(

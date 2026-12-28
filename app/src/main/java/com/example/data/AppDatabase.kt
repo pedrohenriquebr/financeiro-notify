@@ -12,13 +12,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     NotificationRecordEntity::class,
     SyncBatchEntity::class,
     EventoDecisaoEntity::class,
+    ConfigCategoriaEntity::class,
+    ConfigOrcamentoEntity::class,
+    ConfigMetaEntity::class,
+    ConfigEstadoEntity::class,
   ],
-  version = 2,
+  version = 3,
   exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
   abstract fun financeiroDao(): FinanceiroDao
   abstract fun decisoesDao(): DecisoesDao
+  abstract fun configDao(): ConfigDao
 
   companion object {
     const val DB_NAME = "financeiro_notificacoes.db"
@@ -66,13 +71,69 @@ abstract class AppDatabase : RoomDatabase() {
       }
     }
 
+    /**
+     * v2 -> v3: só adiciona as tabelas config_* da configuração do desktop, vazias.
+     * O SQL precisa corresponder às entidades de ConfigEntities.kt.
+     */
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `config_categorias` (
+            `id` TEXT NOT NULL,
+            `nome` TEXT NOT NULL,
+            `paiId` TEXT,
+            `tipo` TEXT NOT NULL,
+            `natureza` TEXT NOT NULL,
+            `arquivada` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `config_orcamento` (
+            `categoriaId` TEXT NOT NULL,
+            `itemNome` TEXT NOT NULL,
+            `ano` INTEGER NOT NULL,
+            `mes` INTEGER NOT NULL,
+            `planejadoCentavos` INTEGER NOT NULL,
+            PRIMARY KEY(`categoriaId`, `itemNome`, `ano`, `mes`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `config_metas` (
+            `id` TEXT NOT NULL,
+            `nome` TEXT NOT NULL,
+            `alvoCentavos` INTEGER NOT NULL,
+            `prazo` TEXT NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `config_estado` (
+            `id` INTEGER NOT NULL,
+            `configVersao` INTEGER NOT NULL,
+            `geradoEm` TEXT NOT NULL,
+            `importadoEmMs` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+      }
+    }
+
     fun criar(context: Context): AppDatabase {
       return Room.databaseBuilder(
         context.applicationContext,
         AppDatabase::class.java,
         DB_NAME,
       )
-        .addMigrations(MIGRATION_1_2)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .build()
     }
   }

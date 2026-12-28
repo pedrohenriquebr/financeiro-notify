@@ -41,6 +41,16 @@ interface DecisoesDao {
   @Query("SELECT * FROM eventos_decisao ORDER BY criadoEmMs ASC, sequencia ASC")
   fun observarEventos(): Flow<List<EventoDecisaoEntity>>
 
+  /** Capturas com estabelecimento que originaram decisões; base da sugestão de categoria. */
+  @Query(
+    """
+    SELECT * FROM registros
+    WHERE estabelecimento IS NOT NULL
+      AND id IN (SELECT registroId FROM eventos_decisao)
+    """
+  )
+  fun observarRegistrosComDecisao(): Flow<List<NotificationRecordEntity>>
+
   /**
    * ÚNICA atualização permitida em eventos existentes, reservada para o envio (etapa 5a):
    * altera apenas statusEnvio/enviadoEmMs, nunca o conteúdo da decisão.

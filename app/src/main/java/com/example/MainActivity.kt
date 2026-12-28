@@ -118,6 +118,13 @@ private fun FinanceiroRootScreen(
     viewModel.onDriveAuthorizationActivityResult(result.data)
   }
 
+  val configState by viewModel.configState.collectAsStateWithLifecycle()
+  val configLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument()
+  ) { uri ->
+    if (uri != null) viewModel.prepararImportacaoConfig(uri)
+  }
+
   LaunchedEffect(Unit) {
     viewModel.updatePermissionState(
       NotificationAccessHelper.isNotificationAccessGranted(context)
@@ -260,6 +267,17 @@ private fun FinanceiroRootScreen(
 
           AppTab.SETTINGS -> SettingsScreen(
             state = state,
+            configState = configState,
+            onImportConfig = {
+              runCatching {
+                // O Drive pode informar octet-stream para .json; vale a validação do conteúdo.
+                configLauncher.launch(arrayOf("application/json", "*/*"))
+              }.onFailure {
+                Toast.makeText(context, "Nenhum seletor de arquivos disponível.", Toast.LENGTH_SHORT).show()
+              }
+            },
+            onConfirmImportConfig = viewModel::confirmarImportacaoConfig,
+            onCancelImportConfig = viewModel::cancelarImportacaoConfig,
             onConnectDrive = viewModel::connectOrReconnectDrive,
             onCreateNewFolder = viewModel::createNewDriveFolder,
             onTestConnection = viewModel::testDriveConnection,
