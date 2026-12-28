@@ -15,6 +15,13 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.6.0",
+      data = "2026-12-28",
+      itens = listOf(
+        "Importação de limites já configurados no arquivo de configuração do desktop, com alertas prontos e sem apagar limites criados no celular",
+      ),
+    ),
+    Release(
       versao = "1.5.0",
       data = "2026-12-28",
       itens = listOf(

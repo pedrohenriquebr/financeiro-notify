@@ -8,6 +8,12 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.6.0] - 2026-12-28
+
+### Adicionado
+
+- Importação de limites já configurados no arquivo de configuração do desktop, com alertas prontos e sem apagar limites criados no celular
+
 ## [1.5.0] - 2026-12-28
 
 ### Adicionado
