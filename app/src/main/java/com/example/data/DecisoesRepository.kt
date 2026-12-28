@@ -18,6 +18,8 @@ class DecisoesRepository(
   private val dao: DecisoesDao,
   private val prefs: AppPreferencesStore,
   private val nowProvider: () -> Long = { System.currentTimeMillis() },
+  /** Chamado após cada evento gravado, para agendar o envio; uma falha aqui não afeta a decisão. */
+  private val aoGravarEvento: () -> Unit = {},
 ) {
 
   /** Define ou corrige a classificação; a categoria é opcional até a primeira importação. */
@@ -28,7 +30,7 @@ class DecisoesRepository(
     categoriaNome: String? = null,
     configVersao: Long? = null,
     nota: String? = null,
-  ): EventoDecisaoEntity = dao.inserirComProximaSequencia(
+  ): EventoDecisaoEntity = gravar(
     rascunho(
       registro = registro,
       tipo = TipoEventoDecisao.CLASSIFICACAO_DEFINIDA,
@@ -59,13 +61,13 @@ class DecisoesRepository(
       categoriaNome = categoriaNome,
       configVersao = configVersao,
     )
-  )
+  )?.also { avisarGravacao() }
 
   suspend fun registrarIgnorado(registro: NotificationRecordEntity): EventoDecisaoEntity =
-    dao.inserirComProximaSequencia(rascunho(registro, TipoEventoDecisao.IGNORADO))
+    gravar(rascunho(registro, TipoEventoDecisao.IGNORADO))
 
   suspend fun registrarDesfeito(registro: NotificationRecordEntity): EventoDecisaoEntity =
-    dao.inserirComProximaSequencia(rascunho(registro, TipoEventoDecisao.DESFEITO))
+    gravar(rascunho(registro, TipoEventoDecisao.DESFEITO))
 
   /**
    * Mapa grupoId -> decisão vigente. É um mapa para que a tela Revisar (etapa 3) consulte cada
@@ -75,6 +77,14 @@ class DecisoesRepository(
     dao.observarEventos()
       .map { DecisoesVigentes.derivar(it) }
       .flowOn(Dispatchers.Default)
+
+  private suspend fun gravar(rascunho: EventoDecisaoEntity): EventoDecisaoEntity =
+    dao.inserirComProximaSequencia(rascunho).also { avisarGravacao() }
+
+  private fun avisarGravacao() {
+    // Sem agendamento, o evento continua pendente e sai no envio periódico.
+    runCatching { aoGravarEvento() }
+  }
 
   private suspend fun rascunho(
     registro: NotificationRecordEntity,

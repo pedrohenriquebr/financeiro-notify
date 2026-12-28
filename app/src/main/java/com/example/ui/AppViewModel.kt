@@ -12,6 +12,7 @@ import com.example.data.AvisosPrefs
 import com.example.data.ConfigEstadoEntity
 import com.example.data.ConfigMobileV1
 import com.example.data.ConfigRecusadaException
+import com.example.data.EventoDecisaoEntity
 import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
 import com.example.domain.ResumoImportacao
@@ -60,6 +61,15 @@ data class AppUiState(
   val avisos: AvisosPrefs = AvisosPrefs(),
   /** false quando o Android bloqueia os avisos do app ou do canal. */
   val avisosPermitidos: Boolean = false,
+  val decisoesEnvio: DecisoesEnvioUiState = DecisoesEnvioUiState(),
+)
+
+/** Envio dos eventos de decisão ao Drive. */
+data class DecisoesEnvioUiState(
+  val pendentes: Int = 0,
+  val enviadas: Int = 0,
+  val ultimoEnvioMs: Long? = null,
+  val ultimoErro: String? = null,
 )
 
 /** Seção "Configuração do desktop" em Ajustes. */
@@ -122,12 +132,22 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
     )
   }
 
+  private data class Contagens(
+    val pendentes: Int,
+    val enviados: Int,
+    val erros: Int,
+    val decisoesPendentes: Int,
+    val decisoesEnviadas: Int,
+  )
+
   private val countsFlow = combine(
     container.dao.observarContagemPendentes(),
     container.dao.observarContagemEnviados(),
     container.dao.observarContagemErros(),
-  ) { pendentes, enviados, erros ->
-    Triple(pendentes, enviados, erros)
+    container.database.decisoesDao().observarContagemPorStatus(EventoDecisaoEntity.STATUS_PENDENTE),
+    container.database.decisoesDao().observarContagemPorStatus(EventoDecisaoEntity.STATUS_ENVIADO),
+  ) { pendentes, enviados, erros, decisoesPendentes, decisoesEnviadas ->
+    Contagens(pendentes, enviados, erros, decisoesPendentes, decisoesEnviadas)
   }
 
   val uiState: StateFlow<AppUiState> = combine(
@@ -150,9 +170,9 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
       lastConnectedAtMs = prefs.lastConnectedAtMs,
       lastDisconnectedAtMs = prefs.lastDisconnectedAtMs,
       lastCaptureAtMs = prefs.lastCaptureAtMs,
-      pendingCount = counts.first,
-      sentCount = counts.second,
-      errorCount = counts.third,
+      pendingCount = counts.pendentes,
+      sentCount = counts.enviados,
+      errorCount = counts.erros,
       lastSyncSuccessAtMs = prefs.lastSyncSuccessAtMs,
       lastSyncError = prefs.lastSyncError,
       driveReconnectRequired = prefs.driveReconnectRequired,
@@ -168,6 +188,12 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
       feedbackMessage = aux.feedback,
       avisos = prefs.avisos,
       avisosPermitidos = avisosPermitidos,
+      decisoesEnvio = DecisoesEnvioUiState(
+        pendentes = counts.decisoesPendentes,
+        enviadas = counts.decisoesEnviadas,
+        ultimoEnvioMs = prefs.ultimoEnvioEventosMs,
+        ultimoErro = prefs.ultimoErroEventos,
+      ),
     )
   }.stateIn(
     scope = viewModelScope,

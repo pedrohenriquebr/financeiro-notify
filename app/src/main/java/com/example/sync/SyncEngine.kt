@@ -34,9 +34,18 @@ class SyncEngine(
 ) {
 
   private val mutex = Mutex()
+
+  /** Lotes e eventos podem rodar ao mesmo tempo; sem isto, cada um poderia criar uma pasta. */
+  private val pastaMutex = Mutex()
   private val json = Json { ignoreUnknownKeys = true }
 
-  suspend fun ensureFolder(accessToken: String, forceCreateNew: Boolean = false): DriveApiResult<DriveFolderInfo> {
+  suspend fun ensureFolder(accessToken: String, forceCreateNew: Boolean = false): DriveApiResult<DriveFolderInfo> =
+    pastaMutex.withLock { ensureFolderLocked(accessToken, forceCreateNew) }
+
+  private suspend fun ensureFolderLocked(
+    accessToken: String,
+    forceCreateNew: Boolean,
+  ): DriveApiResult<DriveFolderInfo> {
     if (!forceCreateNew) {
       val savedId = prefs.getDriveFolderId()
       if (!savedId.isNullOrBlank()) {

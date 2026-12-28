@@ -112,6 +112,10 @@ fun SettingsScreen(
         )
       }
 
+      item(key = "decisoes_envio_section") {
+        DecisoesEnvioCard(envio = state.decisoesEnvio)
+      }
+
       item(key = "config_section") {
         ConfigDesktopCard(state = configState, onImport = onImportConfig)
       }
