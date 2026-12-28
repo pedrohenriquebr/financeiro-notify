@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -17,9 +18,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.lang.reflect.Proxy
 
 /**
- * Migração v1 -> v2 (dados FICTICIOS).
+ * Migrações v1 -> v2 -> v3 (dados FICTICIOS).
  *
  * O banco v1 é montado em arquivo com o SQL do esquema exportado (schemas/.../1.json), lido do
  * disco porque testes unitários rodam com o módulo app como diretório de trabalho. Assim não é
@@ -65,6 +67,78 @@ class AppDatabaseMigrationTest {
       db.close()
     }
   }
+
+  @Test
+  fun `migracao da v2 preserva registros e eventos e cria a configuracao vazia`() = runTest {
+    criarBancoV2()
+
+    val db = AppDatabase.criar(context)
+    try {
+      val dao = db.financeiroDao()
+      assertEquals(listOf(REGISTRO_SEM_LOTE, REGISTRO_COM_LOTE), dao.observarUltimos50().first())
+      assertEquals(LOTE, dao.buscarLotePorId(LOTE.loteId))
+      assertEquals(listOf(EVENTO), db.decisoesDao().observarEventos().first())
+
+      val configDao = db.configDao()
+      assertEquals(
+        ConfigLocal(null, emptyList(), emptyList(), emptyList()),
+        configDao.lerConfiguracao(),
+      )
+
+      val estado = ConfigEstadoEntity(
+        configVersao = 1L,
+        geradoEm = "2030-01-15T13:00:00Z",
+        importadoEmMs = 1_894_702_100_000L,
+      )
+      val categorias = listOf(
+        ConfigCategoriaEntity("c-1", "Exemplo", null, "despesa", "variavel", false),
+      )
+      val orcamento = listOf(ConfigOrcamentoEntity("c-1", "Exemplo", 2030, 1, 1_000L))
+      val metas = listOf(ConfigMetaEntity("m-1", "Meta exemplo", 2_000L, "2030-12-31"))
+      configDao.trocarConfiguracao(estado, categorias, orcamento, metas)
+      assertEquals(
+        ConfigLocal(estado, categorias, orcamento, metas),
+        configDao.lerConfiguracao(),
+      )
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Banco v1 com a migração 1 -> 2 do app aplicada e um evento gravado. */
+  private fun criarBancoV2() {
+    criarBancoV1()
+    val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(AppDatabase.DB_NAME), null)
+    try {
+      AppDatabase.MIGRATION_1_2.migrate(comoSupport(db))
+      db.execSQL(
+        """
+        INSERT INTO eventos_decisao (eventoId, dispositivoId, sequencia, criadoEmMs, tipo,
+          registroId, chaveNotificacao, grupoId, natureza, statusEnvio)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """.trimIndent(),
+        arrayOf<Any?>(
+          EVENTO.eventoId, EVENTO.dispositivoId, EVENTO.sequencia, EVENTO.criadoEmMs, EVENTO.tipo,
+          EVENTO.registroId, EVENTO.chaveNotificacao, EVENTO.grupoId, EVENTO.natureza,
+          EVENTO.statusEnvio,
+        ),
+      )
+      db.version = 2
+    } finally {
+      db.close()
+    }
+  }
+
+  /** A migração só usa execSQL(String); qualquer outra chamada falha o teste. */
+  private fun comoSupport(db: SQLiteDatabase): SupportSQLiteDatabase =
+    Proxy.newProxyInstance(
+      SupportSQLiteDatabase::class.java.classLoader,
+      arrayOf<Class<*>>(SupportSQLiteDatabase::class.java),
+    ) { _, metodo, argumentos ->
+      check(metodo.name == "execSQL" && argumentos.size == 1) { "Chamada inesperada: ${metodo.name}" }
+      db.execSQL(argumentos[0] as String)
+      null
+    } as SupportSQLiteDatabase
 
   private fun criarBancoV1() {
     val esquema = Json.parseToJsonElement(File(ESQUEMA_V1).readText())

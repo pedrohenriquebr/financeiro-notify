@@ -59,6 +59,10 @@ import com.example.listener.InstalledAppsProvider
 @Composable
 fun SettingsScreen(
   state: AppUiState,
+  configState: ConfigUiState,
+  onImportConfig: () -> Unit,
+  onConfirmImportConfig: () -> Unit,
+  onCancelImportConfig: () -> Unit,
   onConnectDrive: () -> Unit,
   onCreateNewFolder: () -> Unit,
   onTestConnection: () -> Unit,
@@ -102,6 +106,10 @@ fun SettingsScreen(
           onCopyFolderId = onCopyFolderId,
           onOpenFolderInDrive = onOpenFolderInDrive,
         )
+      }
+
+      item(key = "config_section") {
+        ConfigDesktopCard(state = configState, onImport = onImportConfig)
       }
 
       item(key = "apps_section") {
@@ -168,6 +176,14 @@ fun SettingsScreen(
         AppVersionCard()
       }
     }
+  }
+
+  configState.resumo?.let { resumo ->
+    ConfirmarConfigDialog(
+      resumo = resumo,
+      onConfirm = onConfirmImportConfig,
+      onCancel = onCancelImportConfig,
+    )
   }
 
   if (showManualDialog) {
