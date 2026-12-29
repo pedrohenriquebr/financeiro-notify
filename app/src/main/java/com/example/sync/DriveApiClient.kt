@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -181,6 +182,51 @@ class DriveApiClient(
     folderId: String,
     fileName: String,
     jsonPayloadUtf8: String,
+  ): DriveApiResult<String> = uploadMultipart(
+    accessToken = accessToken,
+    folderId = folderId,
+    fileName = fileName,
+    // UTF-8 sem BOM garantido por StandardCharsets.UTF_8.
+    content = jsonPayloadUtf8.toByteArray(StandardCharsets.UTF_8),
+    mimeType = "application/json",
+    contentType = jsonMediaType,
+    fileId = fileId,
+  )
+
+  /** Troca o conteúdo de um arquivo que o app já criou; o ID não muda. */
+  suspend fun updateJsonContent(
+    accessToken: String,
+    fileId: String,
+    jsonPayloadUtf8: String,
+  ): DriveApiResult<Unit> = withContext(Dispatchers.IO) {
+    val url = "$baseUrl/upload/drive/v3/files".toHttpUrl().newBuilder()
+      .addPathSegment(fileId)
+      .addQueryParameter("uploadType", "media")
+      .addQueryParameter("fields", "id")
+      .build()
+
+    val request = Request.Builder()
+      .url(url)
+      .header("Authorization", "Bearer $accessToken")
+      .patch(jsonPayloadUtf8.toByteArray(StandardCharsets.UTF_8).toRequestBody(jsonMediaType))
+      .build()
+
+    execute(request) { }
+  }
+
+  /**
+   * Envia os bytes como estão. Com [fileId] reservado antes, repetir o envio dá 409 em vez de
+   * criar um segundo arquivo.
+   */
+  suspend fun uploadMultipart(
+    accessToken: String,
+    folderId: String,
+    fileName: String,
+    content: ByteArray,
+    mimeType: String,
+    appProperties: Map<String, String> = emptyMap(),
+    fileId: String? = null,
+    contentType: MediaType = mimeType.toMediaType(),
   ): DriveApiResult<String> = withContext(Dispatchers.IO) {
     val url = "$baseUrl/upload/drive/v3/files".toHttpUrl().newBuilder()
       .addQueryParameter("uploadType", "multipart")
@@ -188,26 +234,30 @@ class DriveApiClient(
       .build()
 
     val metadata = buildJsonObject {
-      put("id", fileId)
+      if (fileId != null) put("id", fileId)
       put("name", fileName)
-      put("mimeType", "application/json")
+      put("mimeType", mimeType)
       put(
         "parents",
         buildJsonArray {
           add(kotlinx.serialization.json.JsonPrimitive(folderId))
         },
       )
+      if (appProperties.isNotEmpty()) {
+        put(
+          "appProperties",
+          buildJsonObject { appProperties.forEach { (chave, valor) -> put(chave, valor) } },
+        )
+      }
     }
 
-    // UTF-8 sem BOM garantido por StandardCharsets.UTF_8.
-    val contentBytes = jsonPayloadUtf8.toByteArray(StandardCharsets.UTF_8)
     val multipartBody = MultipartBody.Builder()
       .setType(relatedMediaType)
       .addPart(
         json.encodeToString(metadata).toRequestBody(jsonMediaType)
       )
       .addPart(
-        contentBytes.toRequestBody(jsonMediaType)
+        content.toRequestBody(contentType)
       )
       .build()
 
@@ -220,6 +270,38 @@ class DriveApiClient(
     execute(request, isFolderEndpoint = false) { body ->
       val obj: JsonObject = json.parseToJsonElement(body).jsonObject
       obj["id"]?.jsonPrimitive?.contentOrNull ?: fileId
+        ?: throw IllegalStateException("Resposta do Drive sem id do arquivo.")
+    }
+  }
+
+  /** IDs dos arquivos da pasta, fora da lixeira, com todas estas appProperties. */
+  suspend fun findFilesByAppProperties(
+    accessToken: String,
+    folderId: String,
+    appProperties: Map<String, String>,
+  ): DriveApiResult<List<String>> = withContext(Dispatchers.IO) {
+    val filtros = appProperties.entries.joinToString("") { (chave, valor) ->
+      " and appProperties has { key='${escaparTextoDaBusca(chave)}' and " +
+        "value='${escaparTextoDaBusca(valor)}' }"
+    }
+    val query = "'${escaparTextoDaBusca(folderId)}' in parents and trashed = false$filtros"
+    val url = "$baseUrl/drive/v3/files".toHttpUrl().newBuilder()
+      .addQueryParameter("q", query)
+      .addQueryParameter("spaces", "drive")
+      .addQueryParameter("fields", "files(id)")
+      .addQueryParameter("pageSize", "10")
+      .build()
+
+    val request = Request.Builder()
+      .url(url)
+      .header("Authorization", "Bearer $accessToken")
+      .get()
+      .build()
+
+    execute(request) { body ->
+      val files = json.parseToJsonElement(body).jsonObject["files"]?.jsonArray
+        ?: throw IllegalStateException("Resposta do Drive sem lista de arquivos.")
+      files.mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.contentOrNull }
     }
   }
 

@@ -103,6 +103,29 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     }
   )
 
+  val cifraFlow: Flow<CifraPrefs> = dataStore.data.map { prefs -> lerCifra(prefs) }
+
+  suspend fun getCifra(): CifraPrefs = cifraFlow.first()
+
+  /** Lê, altera e grava de forma atômica; devolve o que ficou gravado. */
+  suspend fun editarCifra(alterar: (CifraPrefs) -> CifraPrefs): CifraPrefs = lerCifra(
+    dataStore.edit { prefs ->
+      val nova = alterar(lerCifra(prefs))
+      prefs[KEY_CIFRA] = json.encodeToString(nova)
+      prefs[KEY_CIFRA_LIGADA] = nova.ligada
+    }
+  )
+
+  val extratoFlow: Flow<ExtratoPrefs> = dataStore.data.map { prefs -> lerExtrato(prefs) }
+
+  suspend fun getExtrato(): ExtratoPrefs = extratoFlow.first()
+
+  suspend fun editarExtrato(alterar: (ExtratoPrefs) -> ExtratoPrefs) {
+    dataStore.edit { prefs ->
+      prefs[KEY_EXTRATO] = json.encodeToString(alterar(lerExtrato(prefs)))
+    }
+  }
+
   suspend fun getAvisosPrefs(): AvisosPrefs = lerAvisos(dataStore.data.first())
 
   suspend fun setAvisosLigado(ligado: Boolean) {
@@ -281,6 +304,18 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
       .getOrDefault(CanalAutomaticoPrefs())
   }
 
+  private fun lerCifra(prefs: Preferences): CifraPrefs {
+    val salva = prefs[KEY_CIFRA]?.let {
+      runCatching { json.decodeFromString<CifraPrefs>(it) }.getOrNull()
+    } ?: CifraPrefs()
+    return salva.copy(ligada = prefs[KEY_CIFRA_LIGADA] ?: false)
+  }
+
+  private fun lerExtrato(prefs: Preferences): ExtratoPrefs {
+    val raw = prefs[KEY_EXTRATO] ?: return ExtratoPrefs()
+    return runCatching { json.decodeFromString<ExtratoPrefs>(raw) }.getOrDefault(ExtratoPrefs())
+  }
+
   private fun decodeApps(raw: String?): List<MonitoredApp> {
     if (raw.isNullOrBlank()) return MonitoredApp.PADRAO
     return runCatching {
@@ -309,6 +344,9 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     private val KEY_EVENTOS_ULTIMO_ERRO = stringPreferencesKey("eventos_ultimo_erro")
     private val KEY_DISPOSITIVO_ID = stringPreferencesKey("dispositivo_id")
     private val KEY_CANAL_AUTOMATICO = stringPreferencesKey("canal_automatico_json")
+    private val KEY_EXTRATO = stringPreferencesKey("extrato_json")
+    private val KEY_CIFRA = stringPreferencesKey("cifra_canal_json")
+    private val KEY_CIFRA_LIGADA = booleanPreferencesKey("cifra_canal_ligada")
     private val KEY_AVISOS_LIGADO = booleanPreferencesKey("avisos_categorizar_ligado")
     private val KEY_AVISOS_OCULTAR_VALORES = booleanPreferencesKey("avisos_ocultar_valores")
   }

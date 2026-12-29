@@ -4,6 +4,7 @@ import com.example.data.AppPreferencesStore
 import com.example.data.CanalAutomaticoPrefs
 import com.example.data.ConfigContract
 import com.example.data.ConfigImportador
+import com.example.data.ConfigMobileV1
 import com.example.data.ConfigRecusadaException
 import com.example.data.ConfigRepository
 import com.example.data.EstadoContract
@@ -14,6 +15,9 @@ import com.example.data.EstadoRepository
 import com.example.data.QuedaBruscaPendente
 import com.example.data.ResultadoImportacaoConfig
 import com.example.data.ResultadoImportacaoEstado
+import com.example.domain.CifraCanal
+import com.example.domain.CifraRecusadaException
+import com.example.domain.ConteudoCifrado
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -50,6 +54,9 @@ class CanalAutomatico(
   private val aoImportarConfig: suspend () -> Unit,
   private val aoImportarEstado: suspend () -> Unit,
   private val nowProvider: () -> Long = { System.currentTimeMillis() },
+  private val abridor: AbridorCanal = AbridorCanal.EM_CLARO,
+  /** Chamado com a configuração válida e não antiga, ainda que já esteja importada. */
+  private val aoLerConfig: suspend (ConfigMobileV1) -> Unit = {},
 ) {
 
   /** Uma operação por vez; a segunda espera, para não criar caixa em dobro. */
@@ -188,14 +195,22 @@ class CanalAutomatico(
   }
 
   private suspend fun atualizarConfig(sessao: Sessao, caixaId: String) {
-    val texto = baixar(sessao, caixaId, ConfigImportador.LIMITE_BYTES)
-    if (CaixaCanal.aguardandoPublicacao(texto)) {
+    val recebido = baixar(sessao, caixaId, CifraCanal.limiteCifrado(ConfigImportador.LIMITE_BYTES))
+    if (CaixaCanal.aguardandoPublicacao(recebido)) {
       prefs.editarCanal { it.copy(resultadoConfig = AGUARDANDO) }
       return
     }
-    val nova = withContext(Dispatchers.Default) { ConfigContract.interpretar(texto) }
+    val texto = abridor.abrir(recebido, ConteudoCifrado.CONFIG)
+    val nova = withContext(Dispatchers.Default) {
+      if (texto.toByteArray().size > ConfigImportador.LIMITE_BYTES) {
+        throw ConfigRecusadaException("O arquivo é grande demais para uma configuração.")
+      }
+      ConfigContract.interpretar(texto)
+    }
     // O usuário pode ter desligado durante o download.
     if (!prefs.getCanal().ativo) return
+
+    if (nova.configVersao >= (configRepository.versaoAtual() ?: 0)) aoLerConfig(nova)
 
     // Um cancelamento no meio não pode deixar a importação feita sem o lembrete reprogramado.
     withContext(NonCancellable) {
@@ -222,12 +237,18 @@ class CanalAutomatico(
 
   /** null se nada foi publicado ainda. */
   private suspend fun baixarEstado(sessao: Sessao, caixaId: String): EstadoMobileV1? {
-    val texto = baixar(sessao, caixaId, EstadoImportador.LIMITE_BYTES)
-    if (CaixaCanal.aguardandoPublicacao(texto)) {
+    val recebido = baixar(sessao, caixaId, CifraCanal.limiteCifrado(EstadoImportador.LIMITE_BYTES))
+    if (CaixaCanal.aguardandoPublicacao(recebido)) {
       prefs.editarCanal { it.copy(resultadoEstado = AGUARDANDO, quedaBrusca = null) }
       return null
     }
-    return withContext(Dispatchers.Default) { EstadoContract.interpretar(texto) }
+    val texto = abridor.abrir(recebido, ConteudoCifrado.ESTADO)
+    return withContext(Dispatchers.Default) {
+      if (texto.toByteArray().size > EstadoImportador.LIMITE_BYTES) {
+        throw EstadoRecusadoException("O arquivo é grande demais para um retrato.")
+      }
+      EstadoContract.interpretar(texto)
+    }
   }
 
   private suspend fun importarEstado(novo: EstadoMobileV1) = withContext(NonCancellable) {
@@ -298,6 +319,8 @@ class CanalAutomatico(
   } catch (e: ConfigRecusadaException) {
     ResultadoCanal.Falha(e.message.orEmpty())
   } catch (e: EstadoRecusadoException) {
+    ResultadoCanal.Falha(e.message.orEmpty())
+  } catch (e: CifraRecusadaException) {
     ResultadoCanal.Falha(e.message.orEmpty())
   } catch (e: Exception) {
     // A mensagem original pode trazer dados do arquivo; não repassar.

@@ -1,6 +1,8 @@
 package com.example
 
 import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings
 import com.example.avisos.AlertasLimiteWorker
 import com.example.avisos.AvisoAlmoco
 import com.example.avisos.AvisosCategorizar
@@ -8,6 +10,7 @@ import com.example.avisos.AvisosLimite
 import com.example.avisos.LembreteAlmocoWorker
 import com.example.data.AppDatabase
 import com.example.data.AppPreferencesStore
+import com.example.data.ArmazemChaveAndroid
 import com.example.data.CaptureRepository
 import com.example.data.ConfigImportador
 import com.example.data.ConfigRepository
@@ -17,12 +20,20 @@ import com.example.data.EstadoRepository
 import com.example.data.FinanceiroDao
 import com.example.data.LembreteAlmocoRepository
 import com.example.data.LimitesRepository
+import com.example.domain.ConteudoCifrado
+import com.example.sync.CifraDoCanal
 import com.example.sync.CanalAutomatico
 import com.example.sync.DriveApiClient
 import com.example.sync.DriveAuthManager
+import com.example.sync.EnvioExtrato
 import com.example.sync.EventosSyncEngine
 import com.example.sync.SyncEngine
 import com.example.sync.SyncScheduler
+import com.example.trava.TravaPin
+import com.example.trava.TravaPinStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Injeção de dependências manual (sem Hilt/Dagger).
@@ -37,6 +48,16 @@ class AppContainer(context: Context) {
   val driveAuthManager: DriveAuthManager = DriveAuthManager(appContext)
   val driveApiClient: DriveApiClient = DriveApiClient()
 
+  /** Só a tela usa; receivers e workers não passam pela trava. */
+  val trava: TravaPin by lazy {
+    TravaPin(
+      store = TravaPinStore(appContext),
+      escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+      agoraMs = SystemClock::elapsedRealtime,
+      boot = { Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, 0) },
+    )
+  }
+
   val decisoesRepository: DecisoesRepository = DecisoesRepository(
     dao = database.decisoesDao(),
     prefs = preferencesStore,
@@ -49,9 +70,20 @@ class AppContainer(context: Context) {
     decisoesRepository = decisoesRepository,
   )
 
+  val cifraDoCanal: CifraDoCanal = CifraDoCanal(
+    prefs = preferencesStore,
+    armazem = ArmazemChaveAndroid(),
+    tokenProvider = driveAuthManager,
+    driveApi = driveApiClient,
+    // Só é chamada depois que o container está montado.
+    garantirPasta = { token -> syncEngine.ensureFolder(token) },
+  )
+
   val configImportador: ConfigImportador = ConfigImportador(
     contentResolver = appContext.contentResolver,
     repository = configRepository,
+    abridor = cifraDoCanal,
+    aoLerConfig = cifraDoCanal::registrarDesktop,
   )
 
   val estadoRepository: EstadoRepository = EstadoRepository(dao = database.estadoDao())
@@ -59,6 +91,7 @@ class AppContainer(context: Context) {
   val estadoImportador: EstadoImportador = EstadoImportador(
     contentResolver = appContext.contentResolver,
     repository = estadoRepository,
+    abridor = cifraDoCanal,
   )
 
   val limitesRepository: LimitesRepository = LimitesRepository(dao = database.limitesDao())
@@ -120,6 +153,15 @@ class AppContainer(context: Context) {
     tokenProvider = driveAuthManager,
     driveApi = driveApiClient,
     garantirPasta = { token -> syncEngine.ensureFolder(token) },
+    cifrador = { cifraDoCanal.cifrador(ConteudoCifrado.EVENTOS) },
+  )
+
+  val envioExtrato: EnvioExtrato = EnvioExtrato(
+    prefs = preferencesStore,
+    tokenProvider = driveAuthManager,
+    driveApi = driveApiClient,
+    garantirPasta = { token -> syncEngine.ensureFolder(token) },
+    cifrador = { cifraDoCanal.cifrador(ConteudoCifrado.EXTRATO) },
   )
 
   /** Depois de importar, faz o mesmo que a importação manual em AppViewModel. */
@@ -132,5 +174,7 @@ class AppContainer(context: Context) {
     estadoRepository = estadoRepository,
     aoImportarConfig = { avisoAlmoco.reprogramar() },
     aoImportarEstado = { avisosCategorizar.atualizar() },
+    abridor = cifraDoCanal,
+    aoLerConfig = cifraDoCanal::registrarDesktop,
   )
 }
