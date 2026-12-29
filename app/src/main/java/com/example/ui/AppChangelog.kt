@@ -15,11 +15,19 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.9.0",
+      data = "2026-12-28",
+      itens = listOf(
+        "Canal automático em Ajustes, desligado por padrão: o app cria as caixas config-mobile-atual.json e estado-mobile-atual.json na pasta do Drive e, com a chave ligada, importa o que o desktop publicar nelas",
+        "Situação das decisões no cartão do retrato (aplicadas, pendentes e rejeitadas, com motivos) e aviso de queda brusca de transações antes de importar",
+        "Limite editado ou criado no celular não é mais sobrescrito ao importar a configuração",
+      ),
+    ),
+    Release(
       versao = "1.8.0",
       data = "2026-12-28",
       itens = listOf(
-        "Lembrete de almoço no app: aviso local às 12:00 em seg/ter/qua/sex (configurável em Ajustes), com o gasto confirmado do dia e o progresso do limite semanal Comida fora",
-        "Lembrete de almoço configurável pelo arquivo de configuração do desktop, sem sobrescrever edição feita no celular",
+        "Lembrete de almoço no app às 12:00 em seg/ter/qua/sex, configurável em Ajustes e pelo arquivo de configuração",
       ),
     ),
     Release(
