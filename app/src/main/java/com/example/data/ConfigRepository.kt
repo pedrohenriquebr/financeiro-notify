@@ -52,6 +52,9 @@ class ConfigRepository(
     EscolhaCategoria.recentes(categorias, vigentes.values)
   }.flowOn(Dispatchers.Default)
 
+  /** null antes da primeira importação. */
+  suspend fun versaoAtual(): Long? = dao.buscarEstado()?.configVersao
+
   /** Compara [nova] com a configuração atual, sem gravar. Recusa versão igual ou mais antiga. */
   suspend fun resumir(nova: ConfigMobileV1): ResumoImportacao {
     val atual = dao.lerConfiguracao()

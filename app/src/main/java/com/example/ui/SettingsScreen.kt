@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -94,6 +95,8 @@ fun SettingsScreen(
   onToggleCanal: (Boolean) -> Unit,
   onConfirmarQuedaBrusca: (QuedaBruscaPendente) -> Unit,
   modifier: Modifier = Modifier,
+  /** Cartões com estado próprio, mostrados depois do canal automático. */
+  cartoesExtras: LazyListScope.() -> Unit = {},
 ) {
   val context = LocalContext.current
   var showManualDialog by remember { mutableStateOf(false) }
@@ -150,6 +153,8 @@ fun SettingsScreen(
           onConfirmarQuedaBrusca = onConfirmarQuedaBrusca,
         )
       }
+
+      cartoesExtras()
 
       item(key = "apps_section") {
         MonitoredAppsCard(

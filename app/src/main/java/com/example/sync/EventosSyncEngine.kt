@@ -4,6 +4,7 @@ import com.example.data.AppPreferencesStore
 import com.example.data.DecisoesDao
 import com.example.data.EventoDecisaoEntity
 import com.example.data.ReservaEnvioEventos
+import com.example.domain.CifraRecusadaException
 import kotlinx.coroutines.sync.Mutex
 
 /**
@@ -22,6 +23,8 @@ class EventosSyncEngine(
   private val driveApi: DriveApiClient,
   private val garantirPasta: suspend (accessToken: String) -> DriveApiResult<DriveFolderInfo>,
   private val nowProvider: () -> Long = { System.currentTimeMillis() },
+  /** null = cifra desligada. Lança [CifraRecusadaException] se ligada e sem poder cifrar. */
+  private val cifrador: suspend () -> ((ByteArray) -> ByteArray)? = { null },
 ) {
 
   private val mutex = Mutex()
@@ -87,6 +90,16 @@ class EventosSyncEngine(
   private suspend fun enviarArquivo(envio: Envio, pastaId: String, sessao: Sessao): SyncRunResult? {
     val eventoIds = envio.eventos.map { it.eventoId }
     val arquivo = EventosContract.montar(envio.eventos)
+    // Cifra antes de reservar: se falhar, nada sai e os eventos continuam pendentes.
+    val conteudo = try {
+      val claro = EventosContract.serializar(arquivo)
+      val cifrar = cifrador()
+      if (cifrar == null) claro else cifrar(claro.toByteArray()).decodeToString()
+    } catch (e: CifraRecusadaException) {
+      val msg = e.message.orEmpty()
+      prefs.setEventosErro(msg)
+      return SyncRunResult.Failed(msg)
+    }
 
     val driveFileId = envio.driveFileId
       ?: when (val r = comRenovacao(sessao) { driveApi.generateFileId(it) }) {
@@ -101,7 +114,7 @@ class EventosSyncEngine(
         fileId = driveFileId,
         folderId = pastaId,
         fileName = EventosContract.nomeArquivo(arquivo.arquivoId),
-        jsonPayloadUtf8 = EventosContract.serializar(arquivo),
+        jsonPayloadUtf8 = conteudo,
       )
     }
 

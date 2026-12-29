@@ -1,5 +1,7 @@
 package com.example.data
 
+import com.example.domain.CifraCanal
+import com.example.domain.CifraRecusadaException
 import com.example.domain.DiaSemana
 import com.example.domain.EntradaLimiares
 import com.example.domain.LembreteAlmoco
@@ -31,6 +33,14 @@ data class ConfigMobileV1(
   val regras: List<RegraConfigV1>? = null,
   /** null = arquivo sem o campo: mantém o lembrete do celular. */
   val lembreteAlmoco: LembreteAlmocoConfigV1? = null,
+  /** Opcional: pública do desktop para a cifra do canal; só vale depois de confirmada na tela. */
+  val canalCifra: CanalCifraConfigV1? = null,
+)
+
+@Serializable
+data class CanalCifraConfigV1(
+  /** SPKI P-256 em base64. */
+  val chavePublicaDesktop: String,
 )
 
 @Serializable
@@ -182,6 +192,13 @@ object ConfigContract {
     validarLimites(config)
     validarRegras(config)
     validarLembreteAlmoco(config)
+    config.canalCifra?.let {
+      try {
+        CifraCanal.lerPublica(it.chavePublicaDesktop)
+      } catch (e: CifraRecusadaException) {
+        recusar("A chave pública do desktop no arquivo é inválida.")
+      }
+    }
   }
 
   private fun validarCategorias(categorias: List<CategoriaConfigV1>) {

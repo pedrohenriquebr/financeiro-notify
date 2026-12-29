@@ -2,7 +2,11 @@ package com.example.data
 
 import android.content.ContentResolver
 import android.net.Uri
+import com.example.domain.CifraCanal
+import com.example.domain.CifraRecusadaException
+import com.example.domain.ConteudoCifrado
 import com.example.domain.ResumoImportacaoEstado
+import com.example.sync.AbridorCanal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -16,17 +20,31 @@ data class PreviaImportacaoEstado(
 class EstadoImportador(
   private val contentResolver: ContentResolver,
   private val repository: EstadoRepository,
+  private val abridor: AbridorCanal = AbridorCanal.EM_CLARO,
 ) {
 
   /** Lança [EstadoRecusadoException] se o arquivo não puder ser lido ou importado. */
   suspend fun preparar(uri: Uri): PreviaImportacaoEstado {
-    val estado = withContext(Dispatchers.IO) { EstadoContract.interpretar(lerTexto(uri)) }
+    val recebido = withContext(Dispatchers.IO) { lerTexto(uri) }
+    val texto = try {
+      abridor.abrir(recebido, ConteudoCifrado.ESTADO)
+    } catch (e: CifraRecusadaException) {
+      throw EstadoRecusadoException(e.message.orEmpty())
+    }
+    val estado = withContext(Dispatchers.Default) {
+      if (texto.toByteArray().size > LIMITE_BYTES) {
+        throw EstadoRecusadoException("O arquivo é grande demais para um retrato.")
+      }
+      EstadoContract.interpretar(texto)
+    }
     return PreviaImportacaoEstado(estado = estado, resumo = repository.resumir(estado))
   }
 
   private fun lerTexto(uri: Uri): String {
     val bytes = try {
-      contentResolver.openInputStream(uri)?.use { ConfigImportador.lerLimitado(it, LIMITE_BYTES) }
+      contentResolver.openInputStream(uri)?.use {
+        ConfigImportador.lerLimitado(it, CifraCanal.limiteCifrado(LIMITE_BYTES))
+      }
     } catch (e: ConfigRecusadaException) {
       // lerLimitado só recusa por tamanho, mas a mensagem de lá fala em configuração.
       throw EstadoRecusadoException("O arquivo é grande demais para um retrato.")

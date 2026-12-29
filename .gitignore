@@ -17,3 +17,16 @@ local.properties
 .env
 debug.keystore
 .android-preview/
+
+# Chaves e certificados (ver scripts/check-sensitive-files.sh)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.pkcs12
+*.bks
+*.jceks
+*.p8
+*.ppk

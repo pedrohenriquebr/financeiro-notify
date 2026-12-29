@@ -8,6 +8,19 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [Não lançado]
+
+### Adicionado
+
+- Envio de extrato OFX/CSV (até 3 MB) do celular para a pasta do app no Drive, sem reenviar o mesmo conteúdo
+- Tela de regras de categorização em Ajustes, somente para consulta, com busca e contagem de capturas recentes que casam com cada regra
+- Trava por PIN, **desligada por padrão**: bloqueia ao sair do app e não tem recuperação
+- Cifra do canal, **desligada por padrão**: pareamento com o desktop e, se ligada, decisões e extratos enviados cifrados. Os lotes de notificações continuam em claro
+- Importação de configuração e retrato cifrados pelo desktop; os em claro continuam aceitos
+- Script `scripts/check-sensitive-files.sh`, que aponta arquivos de chave e certificado no repositório (ainda não roda no CI)
+
+O canal automático continua **desligado por padrão**.
+
 ## [1.9.0] - 2026-12-28
 
 ### Adicionado

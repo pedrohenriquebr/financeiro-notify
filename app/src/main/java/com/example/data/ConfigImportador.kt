@@ -2,7 +2,11 @@ package com.example.data
 
 import android.content.ContentResolver
 import android.net.Uri
+import com.example.domain.CifraCanal
+import com.example.domain.CifraRecusadaException
+import com.example.domain.ConteudoCifrado
 import com.example.domain.ResumoImportacao
+import com.example.sync.AbridorCanal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -21,17 +25,34 @@ data class PreviaImportacao(
 class ConfigImportador(
   private val contentResolver: ContentResolver,
   private val repository: ConfigRepository,
+  private val abridor: AbridorCanal = AbridorCanal.EM_CLARO,
+  /** Chamado com a configuração válida e não antiga, ainda que já esteja importada. */
+  private val aoLerConfig: suspend (ConfigMobileV1) -> Unit = {},
 ) {
 
   /** Lança [ConfigRecusadaException] se o arquivo não puder ser lido ou importado. */
   suspend fun preparar(uri: Uri): PreviaImportacao {
-    val config = withContext(Dispatchers.IO) { ConfigContract.interpretar(lerTexto(uri)) }
+    val recebido = withContext(Dispatchers.IO) { lerTexto(uri) }
+    val texto = try {
+      abridor.abrir(recebido, ConteudoCifrado.CONFIG)
+    } catch (e: CifraRecusadaException) {
+      throw ConfigRecusadaException(e.message.orEmpty())
+    }
+    val config = withContext(Dispatchers.Default) {
+      if (texto.toByteArray().size > LIMITE_BYTES) {
+        throw ConfigRecusadaException("O arquivo é grande demais para uma configuração.")
+      }
+      ConfigContract.interpretar(texto)
+    }
+    if (config.configVersao >= (repository.versaoAtual() ?: 0)) aoLerConfig(config)
     return PreviaImportacao(config = config, resumo = repository.resumir(config))
   }
 
   private fun lerTexto(uri: Uri): String {
     val bytes = try {
-      contentResolver.openInputStream(uri)?.use { lerLimitado(it) }
+      contentResolver.openInputStream(uri)?.use {
+        lerLimitado(it, CifraCanal.limiteCifrado(LIMITE_BYTES))
+      }
     } catch (e: ConfigRecusadaException) {
       throw e
     } catch (e: Exception) {

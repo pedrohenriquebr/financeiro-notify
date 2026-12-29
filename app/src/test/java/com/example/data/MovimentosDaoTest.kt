@@ -58,6 +58,17 @@ class MovimentosDaoTest {
     assertEquals(50, dao.observarUltimos50().first().size)
   }
 
+  @Test
+  fun `recentes respeitam o inicio e o limite, do mais novo ao mais antigo`() = runTest {
+    dao.inserirRegistro(registro("antigo", inicioMs - 1))
+    dao.inserirRegistro(registro("a", inicioMs))
+    dao.inserirRegistro(registro("b", inicioMs + 1))
+    dao.inserirRegistro(registro("c", inicioMs + 2))
+
+    assertEquals(listOf("c", "b", "a"), dao.observarRecentes(inicioMs, 300).first().map { it.id })
+    assertEquals(listOf("c", "b"), dao.observarRecentes(inicioMs, 2).first().map { it.id })
+  }
+
   private fun registro(id: String, quandoMs: Long) = NotificationRecordEntity(
     id = id,
     conteudoHash = "h-$id",

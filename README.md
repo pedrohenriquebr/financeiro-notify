@@ -119,6 +119,41 @@ Desligado por padrão. A importação manual em **Ajustes** continua funcionando
 - Se uma caixa precisar ser recriada, o automático desliga: compartilhe a nova antes de religar.
 - Falhas aparecem no cartão e não apagam nada. As de rede e autorização são repetidas depois.
 
+## Extrato, regras, PIN e cifra do canal
+
+Tudo fica em **Ajustes**. **PIN** e **cifra** nascem desligados, assim como o **canal automático**.
+
+### Extrato pelo celular
+- **Usar:** com o Drive conectado, em **Extrato pelo celular** toque em **Escolher arquivo** e confirme. Aceita OFX ou CSV de texto, até 3 MB.
+- **Testar:** envie um extrato fictício, confira o arquivo `extrato-v1-…` na pasta do app e envie o mesmo de novo: ele não deve ser duplicado (comparação pelo SHA-256 do conteúdo).
+- **Limites:** o extrato vai para o seu Drive com o conteúdo completo, em claro se a cifra estiver desligada. O original no celular não é alterado nem apagado; apagar é por sua conta.
+
+### Regras (consulta)
+- **Usar:** importe uma configuração do desktop com regras e toque em **Ver regras**.
+- **Testar:** busque por padrão, categoria ou natureza e confira a contagem de capturas recentes.
+- **Limites:** não dá para editar no celular. A contagem avalia uma regra por vez, sobre capturas recentes; não diz qual regra foi de fato aplicada.
+
+### Trava por PIN
+- **Ativar:** em **Trava por PIN → Definir PIN** (4 a 8 dígitos) e escolha quando bloquear ao sair do app (imediato, 1, 5 ou 15 minutos).
+- **Testar:** saia do app, volte depois do tempo escolhido e digite o PIN. Após várias tentativas erradas, há uma espera crescente.
+- **Limites:** protege a tela, **não o banco de dados**, que não é cifrado pelo PIN. Os avisos continuam na barra e permitem agir sem o PIN. **Não há recuperação:** sem o PIN, só limpando os dados do app nos ajustes do Android, o que apaga os dados locais, inclusive decisões ainda não enviadas.
+
+### Cifra do canal
+Depende de um desktop compatível com o envelope `canal-cifrado-v1`.
+
+1. Com o Drive conectado, em **Cifra do canal** toque em **Gerar e publicar chave**.
+2. No Drive, compartilhe `pareamento-mobile-v1.json` como **Leitor** com a conta usada no desktop.
+3. Importe a configuração em que o desktop devolve a chave dele, confira se o código é igual ao mostrado no desktop e toque em **O código confere: confirmar**.
+4. Ligue **Cifrar envios**.
+
+- **Testar:** tome uma decisão em Revisar e envie um extrato fictício. No Drive, os dois arquivos novos devem conter o envelope cifrado, legível só pelo desktop pareado.
+- **Recebimento:** configuração e retrato cifrados são decifrados pelo celular que tem a chave, mesmo com **Cifrar envios** desligado. Arquivos em claro continuam aceitos.
+- **Limites:** os lotes `notificacoes-v1-` continuam **em claro**. No Android 12 (API 31) ou superior, a chave privada fica no Android KeyStore; no Android 8 a 11 (API 26 a 30), ou se o aparelho falhar no teste do KeyStore, ela é guardada cifrada e usada na memória. Com a cifra ligada e o pareamento incompleto, decisões e extratos não são enviados. Trocar o par impede abrir arquivos cifrados para a chave anterior.
+
+### Arquivos sensíveis no repositório
+- **Testar:** `bash scripts/check-sensitive-files.sh` (ou `--staged`); os testes do script estão em `scripts/test-check-sensitive-files.sh`.
+- **Limites:** verifica só a extensão do nome, não o conteúdo, e **ainda não roda no CI**.
+
 ## 5. Contrato JSON v1 (regras para o consumidor)
 
 Cada lote é enviado como arquivo UTF-8 **sem BOM** (`application/json`) com nome:
