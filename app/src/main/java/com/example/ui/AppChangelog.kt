@@ -15,6 +15,16 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.10.0",
+      data = "2026-12-28",
+      itens = listOf(
+        "Envio de extrato OFX/CSV do celular para a pasta do app no Drive, sem reenviar o mesmo conteúdo",
+        "Tela de regras de categorização em Ajustes, somente para consulta, com busca e acertos recentes",
+        "Trava por PIN opcional, desligada por padrão, sem recuperação",
+        "Cifra do canal opcional, desligada por padrão: pareamento com o desktop e importação de configuração/retrato cifrados; lotes de notificações continuam em claro",
+      ),
+    ),
+    Release(
       versao = "1.9.0",
       data = "2026-12-28",
       itens = listOf(
