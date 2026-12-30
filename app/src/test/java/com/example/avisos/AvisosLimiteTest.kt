@@ -18,11 +18,13 @@ import com.example.data.LimiteEntity
 import com.example.data.LimitesRepository
 import com.example.domain.DadosFicticios.registro
 import com.example.domain.NaturezaMovimento
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,6 +100,10 @@ class AvisosLimiteTest {
     manager.cancelAll()
     db.close()
     prefsScope.cancel()
+    // Espera o DataStore terminar a escrita em andamento antes de apagar a
+    // pasta: apagar no meio vazava excecao assincrona para o teste seguinte
+    // (flake conhecido que derrubou a release 1.11.0 nos testes unitarios).
+    runBlocking { prefsScope.coroutineContext[Job]?.join() }
     tempDir.deleteRecursively()
   }
 
