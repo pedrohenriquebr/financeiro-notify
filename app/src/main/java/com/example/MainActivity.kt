@@ -17,17 +17,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +45,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,7 +55,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -69,24 +69,43 @@ import com.example.avisos.DestinoAviso
 import com.example.listener.NotificationAccessHelper
 import com.example.trava.FaseTrava
 import com.example.trava.TravaPin
+import com.example.ui.AppTab
 import com.example.ui.AppViewModel
 import com.example.ui.CifraCanalCard
 import com.example.ui.CifraViewModel
+import com.example.ui.DestinoPainel
 import com.example.ui.ConfirmarExtratoDialog
+import com.example.ui.ContasScreen
+import com.example.ui.ContasViewModel
 import com.example.ui.DetalheScreen
 import com.example.ui.ExtratoCard
 import com.example.ui.ExtratoViewModel
+import com.example.ui.AnaliseScreen
+import com.example.ui.AnaliseViewModel
+import com.example.ui.DecisoesDesktopScreen
+import com.example.ui.DecisoesDesktopViewModel
 import com.example.ui.LimiteFormScreen
+import com.example.ui.LocalAbrirImportacao
 import com.example.ui.LimitesScreen
 import com.example.ui.LimitesViewModel
+import com.example.ui.LocalOlhoNaBarra
 import com.example.ui.MainScreen
 import com.example.ui.MovimentosScreen
 import com.example.ui.MovimentosViewModel
+import com.example.domain.OrcamentoRegistrado
+import com.example.ui.PainelViewModel
+import com.example.ui.PlanoMes
+import com.example.ui.PlanoMetas
+import com.example.ui.PlanoScreen
+import com.example.ui.PlanoViewModel
+import com.example.ui.Navegacao
 import com.example.ui.RegrasCard
 import com.example.ui.RegrasScreen
 import com.example.ui.RegrasViewModel
 import com.example.ui.RevisarScreen
 import com.example.ui.RevisarViewModel
+import com.example.ui.Rota
+import com.example.ui.SecaoAjustes
 import com.example.ui.SettingsScreen
 import com.example.ui.TravaPinCard
 import com.example.ui.TravaPinScreen
@@ -96,20 +115,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-/**
- * Abas da navegação; Ajustes fica na engrenagem do topo.
- * [tag] completa os testTags nav_* (barra inferior) e rail_* (trilho lateral).
- */
-private enum class AppTab(val label: String, val icone: ImageVector, val tag: String) {
-  HOME("Principal", Icons.Rounded.Home, "home"),
-  MOVIMENTOS("Movimentos", Icons.Rounded.SwapVert, "movimentos"),
-  REVISAR("Revisar", Icons.Rounded.TaskAlt, "revisar"),
-  LIMITES("Limites", Icons.Rounded.Speed, "limites"),
-}
-
 class MainActivity : ComponentActivity() {
 
-  private lateinit var appViewModel: AppViewModel
+  /** A mesma instância que a tela usa: a permissão relida em onResume chega até ela. */
+  private val appViewModel: AppViewModel by viewModels {
+    AppViewModel.Factory((application as FinanceiroApp).container)
+  }
 
   /** Tela pedida pelo toque em um aviso, até ser aberta. */
   private val destinoAviso = MutableStateFlow<DestinoAviso?>(null)
@@ -122,13 +133,10 @@ class MainActivity : ComponentActivity() {
     if (savedInstanceState == null) destinoAviso.value = DestinoAviso.de(intent)
 
     val app = application as FinanceiroApp
-    appViewModel = AppViewModel.Factory(app.container).create(AppViewModel::class.java)
 
     setContent {
       MyApplicationTheme {
-        val vm: AppViewModel = viewModel(
-          factory = AppViewModel.Factory(app.container)
-        )
+        val vm = appViewModel
         val movimentosVm: MovimentosViewModel = viewModel(
           factory = MovimentosViewModel.Factory(
             dao = app.container.dao,
@@ -169,6 +177,39 @@ class MainActivity : ComponentActivity() {
             estadoRepository = app.container.estadoRepository,
           )
         )
+        val painelVm: PainelViewModel = viewModel(
+          factory = PainelViewModel.Factory(
+            dao = app.container.dao,
+            decisoesRepository = app.container.decisoesRepository,
+            estadoRepository = app.container.estadoRepository,
+            configRepository = app.container.configRepository,
+          )
+        )
+        val contasVm: ContasViewModel = viewModel(
+          factory = ContasViewModel.Factory(
+            estadoRepository = app.container.estadoRepository,
+            configRepository = app.container.configRepository,
+          )
+        )
+        val planoVm: PlanoViewModel = viewModel(
+          factory = PlanoViewModel.Factory(
+            estadoRepository = app.container.estadoRepository,
+            configRepository = app.container.configRepository,
+          )
+        )
+        val analiseVm: AnaliseViewModel = viewModel(
+          factory = AnaliseViewModel.Factory(
+            estadoRepository = app.container.estadoRepository,
+            configRepository = app.container.configRepository,
+          )
+        )
+        val decisoesDesktopVm: DecisoesDesktopViewModel = viewModel(
+          factory = DecisoesDesktopViewModel.Factory(
+            dao = app.container.dao,
+            decisoesRepository = app.container.decisoesRepository,
+            estadoRepository = app.container.estadoRepository,
+          )
+        )
         val extratoVm: ExtratoViewModel = viewModel(
           factory = ExtratoViewModel.Factory(
             envio = app.container.envioExtrato,
@@ -189,6 +230,11 @@ class MainActivity : ComponentActivity() {
           revisarViewModel = revisarVm,
           limitesViewModel = limitesVm,
           extratoViewModel = extratoVm,
+          painelViewModel = painelVm,
+          contasViewModel = contasVm,
+          planoViewModel = planoVm,
+          analiseViewModel = analiseVm,
+          decisoesDesktopViewModel = decisoesDesktopVm,
           regrasViewModel = regrasVm,
           cifraViewModel = cifraVm,
           destinoAviso = destino,
@@ -224,11 +270,9 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
-    if (::appViewModel.isInitialized) {
-      appViewModel.updatePermissionState(
-        NotificationAccessHelper.isNotificationAccessGranted(this)
-      )
-    }
+    appViewModel.updatePermissionState(
+      NotificationAccessHelper.isNotificationAccessGranted(this)
+    )
     // Só os adiados pelo silêncio que o WorkManager ainda não entregou; não avalia limites.
     lifecycleScope.launch {
       runCatching { (application as FinanceiroApp).container.avisosLimite.entregarAdiados() }
@@ -264,6 +308,11 @@ private fun FinanceiroRootScreen(
   revisarViewModel: RevisarViewModel,
   limitesViewModel: LimitesViewModel,
   extratoViewModel: ExtratoViewModel,
+  painelViewModel: PainelViewModel,
+  contasViewModel: ContasViewModel,
+  planoViewModel: PlanoViewModel,
+  analiseViewModel: AnaliseViewModel,
+  decisoesDesktopViewModel: DecisoesDesktopViewModel,
   regrasViewModel: RegrasViewModel,
   cifraViewModel: CifraViewModel,
   destinoAviso: DestinoAviso?,
@@ -278,19 +327,10 @@ private fun FinanceiroRootScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val revisarState by revisarViewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
-  var currentTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
-  // Detalhe e Ajustes são telas secundárias: abrem por cima da aba e fecham com Voltar ou ao
-  // trocar de aba.
-  var detalheId by rememberSaveable { mutableStateOf<String?>(null) }
-  var ajustesAberto by rememberSaveable { mutableStateOf(false) }
-  // Regras abre de dentro de Ajustes; Voltar retorna a ele.
-  var regrasAberto by rememberSaveable { mutableStateOf(false) }
-  val abrirAba: (AppTab) -> Unit = { aba ->
-    detalheId = null
-    ajustesAberto = false
-    regrasAberto = false
-    currentTab = aba
-  }
+  // Fica acima da trava: bloquear não muda onde o usuário estava.
+  val navegacao = rememberSaveable(saver = Navegacao.Saver) { Navegacao() }
+  val detalheId = (navegacao.topo as? Rota.Detalhe)?.registroId
+  val abrirDetalhe: (String) -> Unit = { navegacao.empilhar(Rota.Detalhe(it)) }
 
   val authLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -322,6 +362,15 @@ private fun FinanceiroRootScreen(
     if (uri != null) extratoViewModel.preparar(uri)
   }
 
+  val escolherExtrato: () -> Unit = {
+    runCatching {
+      // O tipo informado para OFX varia entre apps; vale a validação do conteúdo.
+      extratoLauncher.launch(arrayOf("*/*"))
+    }.onFailure {
+      Toast.makeText(context, "Nenhum seletor de arquivos disponível.", Toast.LENGTH_SHORT).show()
+    }
+  }
+
   LaunchedEffect(Unit) {
     viewModel.updatePermissionState(
       NotificationAccessHelper.isNotificationAccessGranted(context)
@@ -340,7 +389,7 @@ private fun FinanceiroRootScreen(
   }
 
   // Atualiza status de permissão sempre que o usuário alterna abas ou abre Ajustes.
-  LaunchedEffect(currentTab, ajustesAberto) {
+  LaunchedEffect(navegacao.chaveDaTela) {
     viewModel.updatePermissionState(
       NotificationAccessHelper.isNotificationAccessGranted(context)
     )
@@ -351,8 +400,7 @@ private fun FinanceiroRootScreen(
   // Voltar do Detalhe aberto por um aviso leva a Revisar.
   LaunchedEffect(destinoAviso) {
     if (destinoAviso != null) {
-      abrirAba(if (destinoAviso.limites) AppTab.LIMITES else AppTab.REVISAR)
-      detalheId = destinoAviso.registroId
+      navegacao.abrirAviso(destinoAviso)
       onDestinoAberto()
     }
   }
@@ -410,16 +458,10 @@ private fun FinanceiroRootScreen(
   val edicaoLimite = limitesViewModel.edicao
   if (!desbloqueado) {
     // Voltar na tela de bloqueio sai do app sem mexer na navegação escondida.
-  } else if (detalheId != null) {
-    BackHandler { detalheId = null }
-  } else if (regrasAberto) {
-    BackHandler { regrasAberto = false }
-  } else if (ajustesAberto) {
-    BackHandler { ajustesAberto = false }
-  } else if (currentTab == AppTab.LIMITES && edicaoLimite != null) {
-    BackHandler { limitesViewModel.fechar() }
-  } else if (currentTab != AppTab.HOME) {
-    BackHandler { currentTab = AppTab.HOME }
+  } else if (navegacao.pilha.isEmpty() && navegacao.aba == AppTab.LIMITES && edicaoLimite != null) {
+    BackHandler { limitesViewModel.pedirFechar() }
+  } else if (navegacao.pilha.isNotEmpty() || navegacao.aba != AppTab.HOME) {
+    BackHandler { navegacao.voltar() }
   }
 
   if (!desbloqueado) {
@@ -428,6 +470,22 @@ private fun FinanceiroRootScreen(
   }
 
   telaProtegida.SaveableStateProvider("app") {
+    // Uma gaveta de estado por tela, para Voltar reencontrar a rolagem.
+    val telas = rememberSaveableStateHolder()
+    var telasAbertas by remember { mutableStateOf(navegacao.pilha) }
+    LaunchedEffect(navegacao.pilha) {
+      // Tela fechada recomeça do topo na próxima vez.
+      (telasAbertas - navegacao.pilha.toSet()).forEach { telas.removeState(it.codigo) }
+      telasAbertas = navegacao.pilha
+    }
+    // Lembrado: o local é estático, e uma função nova recomporia a árvore toda.
+    val abrirImportacao: () -> Unit = remember(navegacao) {
+      { navegacao.empilhar(Rota.Secao(SecaoAjustes.DADOS)) }
+    }
+    CompositionLocalProvider(
+      LocalOlhoNaBarra provides true,
+      LocalAbrirImportacao provides abrirImportacao,
+    ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       val useRail = maxWidth >= 600.dp
 
@@ -436,43 +494,64 @@ private fun FinanceiroRootScreen(
           TopAppBar(
             title = {
               Text(
-                text = when {
-                  detalheId != null -> "Detalhe"
-                  regrasAberto -> "Regras"
-                  ajustesAberto -> "Ajustes"
-                  currentTab == AppTab.HOME -> stringResource(R.string.app_name)
-                  else -> currentTab.label
+                text = when (navegacao.topo) {
+                  is Rota.Detalhe -> "Detalhe"
+                  Rota.Regras -> "Regras"
+                  Rota.Analise -> "Análise"
+                  Rota.Decisoes -> "Decisões no desktop"
+                  Rota.Contas -> "Contas"
+                  is Rota.Conta -> "Conta"
+                  Rota.Ajustes -> "Ajustes"
+                  is Rota.Secao -> (navegacao.topo as Rota.Secao).secao.titulo
+                  null -> if (navegacao.aba == AppTab.HOME) {
+                    stringResource(R.string.app_name)
+                  } else {
+                    navegacao.aba.label
+                  }
                 }
               )
             },
             navigationIcon = {
-              if (detalheId != null) {
+              val tagVoltar = when (navegacao.topo) {
+                is Rota.Detalhe -> "fechar_detalhe_button"
+                Rota.Regras -> "fechar_regras_button"
+                Rota.Analise -> "fechar_analise_button"
+                Rota.Decisoes -> "fechar_decisoes_button"
+                Rota.Contas, is Rota.Conta -> "fechar_contas_button"
+                Rota.Ajustes -> "fechar_ajustes_button"
+                is Rota.Secao -> "fechar_secao_button"
+                null -> null
+              }
+              if (tagVoltar != null) {
                 IconButton(
-                  onClick = { detalheId = null },
-                  modifier = Modifier.testTag("fechar_detalhe_button"),
-                ) {
-                  Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
-                }
-              } else if (regrasAberto) {
-                IconButton(
-                  onClick = { regrasAberto = false },
-                  modifier = Modifier.testTag("fechar_regras_button"),
-                ) {
-                  Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
-                }
-              } else if (ajustesAberto) {
-                IconButton(
-                  onClick = { ajustesAberto = false },
-                  modifier = Modifier.testTag("fechar_ajustes_button"),
+                  onClick = { navegacao.voltar() },
+                  modifier = Modifier.testTag(tagVoltar),
                 ) {
                   Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
                 }
               }
             },
             actions = {
-              if (detalheId == null && !ajustesAberto) {
+              IconButton(
+                onClick = viewModel::toggleSensitiveVisibility,
+                modifier = Modifier.testTag("olho_barra_button"),
+              ) {
+                Icon(
+                  imageVector = if (state.showSensitiveValues) {
+                    Icons.Rounded.VisibilityOff
+                  } else {
+                    Icons.Rounded.Visibility
+                  },
+                  contentDescription = if (state.showSensitiveValues) {
+                    "Ocultar valores e textos"
+                  } else {
+                    "Mostrar valores e textos"
+                  },
+                )
+              }
+              if (detalheId == null && Rota.Ajustes !in navegacao.pilha) {
                 IconButton(
-                  onClick = { ajustesAberto = true },
+                  onClick = { navegacao.empilhar(Rota.Ajustes) },
                   modifier = Modifier.testTag("abrir_ajustes_button"),
                 ) {
                   Icon(Icons.Rounded.Settings, contentDescription = "Ajustes")
@@ -487,8 +566,8 @@ private fun FinanceiroRootScreen(
             NavigationBar {
               AppTab.entries.forEach { aba ->
                 NavigationBarItem(
-                  selected = currentTab == aba,
-                  onClick = { abrirAba(aba) },
+                  selected = navegacao.aba == aba,
+                  onClick = { navegacao.abrirAba(aba) },
                   icon = { IconeDaAba(aba, revisarState.total) },
                   label = { Text(aba.label) },
                   modifier = Modifier.testTag("nav_${aba.tag}"),
@@ -502,13 +581,15 @@ private fun FinanceiroRootScreen(
           modifier = Modifier
             .fillMaxSize()
             .padding(innerPadding)
+            // Sem isto, o teclado somaria a barra de baixo à própria altura.
+            .consumeWindowInsets(innerPadding)
         ) {
           if (useRail) {
             NavigationRail {
               AppTab.entries.forEach { aba ->
                 NavigationRailItem(
-                  selected = currentTab == aba,
-                  onClick = { abrirAba(aba) },
+                  selected = navegacao.aba == aba,
+                  onClick = { navegacao.abrirAba(aba) },
                   icon = { IconeDaAba(aba, revisarState.total) },
                   label = { Text(aba.label) },
                   modifier = Modifier.testTag("rail_${aba.tag}"),
@@ -517,7 +598,9 @@ private fun FinanceiroRootScreen(
             }
           }
 
-          if (detalheId != null) {
+          telas.SaveableStateProvider(navegacao.chaveDaTela) {
+          when (val rota = navegacao.topo) {
+          is Rota.Detalhe -> {
             val detalheState by revisarViewModel.detalheState.collectAsStateWithLifecycle()
             DetalheScreen(
               state = detalheState,
@@ -527,14 +610,64 @@ private fun FinanceiroRootScreen(
               onIgnorar = revisarViewModel::ignorar,
               onDesfazer = revisarViewModel::desfazer,
             )
-          } else if (regrasAberto) {
+          }
+          Rota.Analise -> {
+            val analiseState by analiseViewModel.uiState.collectAsStateWithLifecycle()
+            AnaliseScreen(
+              state = analiseState,
+              showSensitive = state.showSensitiveValues,
+              onMesAnterior = analiseViewModel::mesAnterior,
+              onProximoMes = analiseViewModel::proximoMes,
+              onAbrirCategoria = { categoriaId ->
+                movimentosViewModel.abrirCategoria(analiseState.mes, categoriaId)
+                navegacao.abrirAba(AppTab.MOVIMENTOS)
+              },
+            )
+          }
+          Rota.Decisoes -> {
+            val decisoesState by decisoesDesktopViewModel.uiState.collectAsStateWithLifecycle()
+            DecisoesDesktopScreen(
+              state = decisoesState,
+              showSensitive = state.showSensitiveValues,
+              onAbrirDetalhe = abrirDetalhe,
+            )
+          }
+          Rota.Regras -> {
             val regrasState by regrasViewModel.uiState.collectAsStateWithLifecycle()
-            RegrasScreen(state = regrasState)
-          } else when (currentTab.takeUnless { ajustesAberto }) {
+            RegrasScreen(state = regrasState, showSensitive = state.showSensitiveValues)
+          }
+          Rota.Contas, is Rota.Conta -> {
+            val contasState by contasViewModel.uiState.collectAsStateWithLifecycle()
+            ContasScreen(
+              state = contasState,
+              contaId = (rota as? Rota.Conta)?.contaId,
+              showSensitive = state.showSensitiveValues,
+              onAbrirConta = { navegacao.empilhar(Rota.Conta(it)) },
+            )
+          }
+          null -> when (navegacao.aba) {
             AppTab.HOME -> {
               val limitesState by limitesViewModel.uiState.collectAsStateWithLifecycle()
+              val painelState by painelViewModel.uiState.collectAsStateWithLifecycle()
               MainScreen(
                 state = state,
+                painel = painelState,
+                pendenciasRevisar = revisarState.total,
+                onAbrirMovimentos = { navegacao.abrirAba(AppTab.MOVIMENTOS) },
+                onAbrirAjustes = { navegacao.empilhar(Rota.Ajustes) },
+                onAbrirContas = { navegacao.empilhar(Rota.Contas) },
+                onAbrirAnalise = { navegacao.empilhar(Rota.Analise) },
+                onAbrirDecisoes = { navegacao.empilhar(Rota.Decisoes) },
+                onAbrirPrecisa = { destinoPainel ->
+                  when (destinoPainel) {
+                    DestinoPainel.REVISAR -> navegacao.abrirAba(AppTab.REVISAR)
+                    DestinoPainel.LIMITES -> navegacao.abrirLimites()
+                    DestinoPainel.DADOS -> navegacao.empilhar(Rota.Secao(SecaoAjustes.DADOS))
+                    DestinoPainel.DECISOES -> navegacao.empilhar(Rota.Decisoes)
+                    DestinoPainel.CONTAS ->
+                      navegacao.empilhar(Rota.Secao(SecaoAjustes.CONTAS))
+                  }
+                },
                 onOpenNotificationSettings = {
                   runCatching {
                     context.startActivity(NotificationAccessHelper.createNotificationListenerSettingsIntent())
@@ -556,7 +689,7 @@ private fun FinanceiroRootScreen(
                 onToggleSensitive = viewModel::toggleSensitiveVisibility,
                 saldos = saldos,
                 limites = limitesState,
-                onAbrirLimites = { abrirAba(AppTab.LIMITES) },
+                onAbrirLimites = { navegacao.abrirLimites() },
               )
             }
 
@@ -564,6 +697,9 @@ private fun FinanceiroRootScreen(
               val movimentosState by movimentosViewModel.uiState.collectAsStateWithLifecycle()
               val oficiaisState by movimentosViewModel.oficiaisState.collectAsStateWithLifecycle()
               val fonte by movimentosViewModel.fonte.collectAsStateWithLifecycle()
+              val filtro by movimentosViewModel.filtro.collectAsStateWithLifecycle()
+              val categoriasMovimentos by
+                movimentosViewModel.categorias.collectAsStateWithLifecycle()
               MovimentosScreen(
                 state = movimentosState,
                 fonte = fonte,
@@ -573,7 +709,10 @@ private fun FinanceiroRootScreen(
                 onMesAnterior = movimentosViewModel::mesAnterior,
                 onProximoMes = movimentosViewModel::proximoMes,
                 onToggleSensitive = viewModel::toggleSensitiveVisibility,
-                onAbrirDetalhe = { detalheId = it },
+                onAbrirDetalhe = abrirDetalhe,
+                filtro = filtro,
+                onFiltrar = movimentosViewModel::filtrar,
+                categorias = categoriasMovimentos,
               )
             }
 
@@ -584,7 +723,7 @@ private fun FinanceiroRootScreen(
               onConfirmar = revisarViewModel::confirmar,
               onIgnorar = revisarViewModel::ignorar,
               onDecidirDepois = revisarViewModel::decidirDepois,
-              onAbrirDetalhe = { detalheId = it },
+              onAbrirDetalhe = abrirDetalhe,
             )
 
             AppTab.LIMITES -> {
@@ -599,23 +738,69 @@ private fun FinanceiroRootScreen(
                   onAlterar = limitesViewModel::alterar,
                   onSalvar = limitesViewModel::salvar,
                   onExcluir = limitesViewModel::excluir,
-                  onCancelar = limitesViewModel::fechar,
+                  onCancelar = limitesViewModel::pedirFechar,
+                  confirmarDescarte = limitesViewModel.confirmarDescarte,
+                  onDescartar = limitesViewModel::fechar,
+                  onContinuar = limitesViewModel::continuarEditando,
                 )
               } else {
-                LimitesScreen(
-                  state = limitesState,
-                  showSensitive = state.showSensitiveValues,
-                  onToggleSensitive = viewModel::toggleSensitiveVisibility,
-                  onCriar = limitesViewModel::criar,
-                  onEditar = limitesViewModel::editar,
-                  onConfigurarMeta = limitesViewModel::configurarMeta,
-                  onCriarDoOrcamento = limitesViewModel::criarDoOrcamento,
+                PlanoScreen(
+                  parte = navegacao.partePlano,
+                  onEscolherParte = { navegacao.partePlano = it },
+                  mes = {
+                    val planoState by planoViewModel.uiState.collectAsStateWithLifecycle()
+                    PlanoMes(
+                      state = planoState,
+                      showSensitive = state.showSensitiveValues,
+                      onMesAnterior = planoViewModel::mesAnterior,
+                      onProximoMes = planoViewModel::proximoMes,
+                      onCriarLimite = { linha ->
+                        limitesViewModel.criarDoOrcamento(
+                          OrcamentoRegistrado(
+                            item = linha.item,
+                            categoriaNome = linha.categoriaNome,
+                            registradoCentavos = 0L,
+                            categoriaCompartilhada = false,
+                            receita = false,
+                          )
+                        )
+                      },
+                    )
+                  },
+                  limites = {
+                    LimitesScreen(
+                      state = limitesState,
+                      showSensitive = state.showSensitiveValues,
+                      onToggleSensitive = viewModel::toggleSensitiveVisibility,
+                      onCriar = limitesViewModel::criar,
+                      onEditar = limitesViewModel::editar,
+                      onConfigurarMeta = limitesViewModel::configurarMeta,
+                      onCriarDoOrcamento = limitesViewModel::criarDoOrcamento,
+                      somenteLimites = true,
+                    )
+                  },
+                  metas = {
+                    PlanoMetas(
+                      state = limitesState,
+                      showSensitive = state.showSensitiveValues,
+                      onConfigurar = limitesViewModel::configurarMeta,
+                      onEditar = limitesViewModel::editar,
+                    )
+                  },
                 )
               }
             }
 
-            // Ajustes aberto por cima da aba.
-            null -> SettingsScreen(
+          }
+
+          // Ajustes aberto por cima da aba.
+          Rota.Ajustes, is Rota.Secao -> SettingsScreen(
+              secao = (rota as? Rota.Secao)?.secao,
+              onAbrirSecao = { navegacao.empilhar(Rota.Secao(it)) },
+              cifraPrefs = cifraState.prefs,
+              extratoState = extratoState,
+              onImportExtrato = escolherExtrato,
+              onSyncNow = viewModel::syncNow,
               state = state,
               configState = configState,
               onImportConfig = {
@@ -684,41 +869,42 @@ private fun FinanceiroRootScreen(
               onCriarCaixas = viewModel::criarCaixas,
               onToggleCanal = viewModel::setCanalLigado,
               onConfirmarQuedaBrusca = viewModel::confirmarQuedaBrusca,
-              cartoesExtras = {
-                item(key = "cifra_canal_section") {
-                  CifraCanalCard(
-                    state = cifraState,
-                    onPublicar = { cifraViewModel.gerarEPublicar() },
-                    onTrocarPar = { cifraViewModel.gerarEPublicar(trocar = true) },
-                    onToggle = cifraViewModel::setLigada,
-                    onConfirmar = cifraViewModel::confirmarDesktop,
-                    onRecusar = cifraViewModel::recusarDesktop,
-                  )
+              cartoesExtras = { secao ->
+                if (secao == SecaoAjustes.SEGURANCA) {
+                  item(key = "trava_pin_section") {
+                    TravaPinCard(estado = estadoTrava, trava = trava)
+                  }
+                  item(key = "cifra_canal_section") {
+                    CifraCanalCard(
+                      state = cifraState,
+                      onPublicar = { cifraViewModel.gerarEPublicar() },
+                      onTrocarPar = { cifraViewModel.gerarEPublicar(trocar = true) },
+                      onToggle = cifraViewModel::setLigada,
+                      onConfirmar = cifraViewModel::confirmarDesktop,
+                      onRecusar = cifraViewModel::recusarDesktop,
+                    )
+                  }
                 }
-                item(key = "trava_pin_section") {
-                  TravaPinCard(estado = estadoTrava, trava = trava)
+                if (secao == SecaoAjustes.CATEGORIZACAO) {
+                  item(key = "regras_section") {
+                    RegrasCard(onAbrir = { navegacao.empilhar(Rota.Regras) })
+                  }
                 }
-                item(key = "regras_section") {
-                  RegrasCard(onAbrir = { regrasAberto = true })
-                }
-                item(key = "extrato_section") {
-                  ExtratoCard(
-                    state = extratoState,
-                    onEscolher = {
-                      runCatching {
-                        // O tipo informado para OFX varia entre apps; vale a validação do conteúdo.
-                        extratoLauncher.launch(arrayOf("*/*"))
-                      }.onFailure {
-                        Toast.makeText(context, "Nenhum seletor de arquivos disponível.", Toast.LENGTH_SHORT).show()
-                      }
-                    },
-                  )
+                if (secao == SecaoAjustes.DADOS) {
+                  item(key = "extrato_section") {
+                    ExtratoCard(
+                      state = extratoState,
+                      onEscolher = escolherExtrato,
+                    )
+                  }
                 }
               },
             )
           }
+          }
         }
       }
+    }
     }
 
     ConfirmarExtratoDialog(

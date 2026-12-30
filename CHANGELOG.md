@@ -8,6 +8,25 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.11.0] - 2026-12-30
+
+### Adicionado
+
+- Telas Contas, Análise (categorias e meses), Decisões no desktop e Plano (Mês, Limites, Metas), somente leitura sobre o retrato
+- Busca, filtros e subtotais em Movimentos
+- Atalhos, "Saúde" e "Precisa de atenção" em Ajustes
+- Botão para abrir a importação nos estados vazios
+
+### Alterado
+
+- Paleta clara e escura, tipografia e ícone do app
+- Principal reorganizada como painel financeiro; prévia nunca é somada ao oficial
+- Ajustes dividido em seções; a aba Limites passa a se chamar Plano
+- Um só botão de mostrar e ocultar valores, na barra superior
+- Revisar e Detalhe com ações fixas; formulário de limite com Salvar fixo, "Avançado" e confirmação de descarte
+- Regras mostram sinal, faixa e conta; tela do PIN centralizada, com avisos anunciados
+- "Conciliado até" passa a ser "Último saldo informado em"
+
 ## [1.10.1] - 2026-12-30
 
 ### Removido

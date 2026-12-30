@@ -15,6 +15,18 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.11.0",
+      data = "2026-12-30",
+      itens = listOf(
+        "Novo visual em claro e escuro e novo ícone",
+        "Principal vira painel financeiro: saldo, mês oficial, prévia, pendências e limites",
+        "Novas telas: Contas, Análise, Decisões no desktop e Plano (Mês, Limites, Metas)",
+        "Ajustes organizado em seções, com atalhos e avisos do que precisa de atenção",
+        "Busca e filtros em Movimentos; Revisar e Detalhe com as ações sempre à mão",
+        "Um só botão para mostrar ou ocultar valores, na barra superior",
+      ),
+    ),
+    Release(
       versao = "1.10.1",
       data = "2026-12-30",
       itens = listOf(

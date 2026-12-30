@@ -70,6 +70,9 @@ class DecisoesRepository(
   suspend fun registrarDesfeito(registro: NotificationRecordEntity): EventoDecisaoEntity =
     gravar(rascunho(registro, TipoEventoDecisao.DESFEITO))
 
+  /** Todos os eventos gravados neste celular, somente leitura. */
+  fun observarEventos(): Flow<List<EventoDecisaoEntity>> = dao.observarEventos()
+
   /**
    * Mapa grupoId -> decisão vigente. É um mapa para que a tela Revisar (etapa 3) consulte cada
    * registro por [GrupoAvisos.grupoId]: grupo ausente significa pendência.

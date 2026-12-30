@@ -116,8 +116,7 @@ internal fun CanalAutomaticoCard(
       TextoDeErro(canal.ultimoErro, tag = "canal_erro")
 
       // Uma importação manual pode já ter resolvido a pendência.
-      canal.quedaBrusca
-        ?.takeIf { estadoVersaoAtual == null || it.estadoVersao > estadoVersaoAtual }
+      PendenciasAjustes.quedaBrusca(canal, estadoVersaoAtual)
         ?.let { queda ->
           Text(
             text = "O retrato versão ${queda.estadoVersao} tem bem menos transações: " +
