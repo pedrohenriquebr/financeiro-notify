@@ -79,8 +79,6 @@ object RegrasAlertaLimite {
     val gastoCentavos: Long,
     val baseCentavos: Long,
     val atingidos: List<Int>,
-    /** A decisão avaliada aumentou este gasto. */
-    val cresceu: Boolean,
   ) {
     /** Limite diário e meta do dia não interessam na manhã seguinte. */
     val valeSoHoje: Boolean
@@ -93,22 +91,22 @@ object RegrasAlertaLimite {
   }
 
   /**
-   * Compara o progresso antes da decisão ([anteriores]) e com ela ([atuais]), os dois em [agora].
-   *
-   * Só avisa a série cujo gasto a decisão aumentou. Por isso, a compra de ontem não alerta o limite
-   * diário nem a meta de hoje, mesmo que eles já estejam acima de um limiar. Limiar atingido sem
-   * decisão (limite recém-criado ou editado) só é avisado no próximo gasto que entrar nele.
+   * Compara o progresso de agora ([atuais]) com o que já foi tratado ([registrados]), não importa
+   * o que mudou o gasto: classificação, importação ou edição do limite. Só o período corrente é
+   * medido. Um salto sobre vários limiares gera um item, o do maior, e registra todos.
    *
    * Fora do silêncio, os adiados que ainda valem saem no mesmo aviso.
+   *
+   * [inicial] = primeira avaliação desta regra no aparelho: só o que já estourou é mostrado; o
+   * restante é registrado sem aviso.
    */
   fun avaliar(
-    anteriores: List<ProgressoLimite>,
     atuais: List<ProgressoLimite>,
     registrados: List<AlertaLimiteEntity>,
     agora: ZonedDateTime,
+    inicial: Boolean = false,
   ): DecisaoAlertas {
-    val antesPorId = anteriores.associateBy { it.limite.id }
-    val medidas = atuais.flatMap { medidas(it, antesPorId[it.limite.id], agora.toLocalDate()) }
+    val medidas = atuais.flatMap { medidas(it, agora.toLocalDate()) }
     val agoraMs = agora.toInstant().toEpochMilli()
 
     if (RegrasAviso.horarioSilencioso(agora.hour)) {
@@ -135,7 +133,7 @@ object RegrasAlertaLimite {
       val limiares = limiaresNovos(medida, validos) +
         adiados.filter { medida.mesmaSerie(it) }.map { it.limiar }
       val maior = limiares.maxOrNull() ?: continue
-      itens += ItemAlerta(
+      val item = ItemAlerta(
         limiteId = medida.limite.id,
         nome = medida.limite.nome,
         periodo = medida.limite.periodo,
@@ -144,7 +142,11 @@ object RegrasAlertaLimite {
         gastoCentavos = medida.gastoCentavos,
         baseCentavos = medida.baseCentavos,
       )
-      gravar += limiares.map { registro(medida, it, EstadoAlerta.ENVIADO, agoraMs, audivel) }
+      val mostrar = !inicial || item.estourado || adiados.any { medida.mesmaSerie(it) }
+      if (mostrar) itens += item
+      gravar += limiares.map {
+        registro(medida, it, EstadoAlerta.ENVIADO, agoraMs, audivel && mostrar)
+      }
     }
     return DecisaoAlertas(
       aviso = if (itens.isEmpty()) null else AvisoLimites(itens.sortedWith(ORDEM), audivel),
@@ -152,14 +154,6 @@ object RegrasAlertaLimite {
       remover = vencidos,
     )
   }
-
-  /** Só os adiados: sem decisão nova, nada cresceu. */
-  fun entregarAdiados(
-    atuais: List<ProgressoLimite>,
-    registrados: List<AlertaLimiteEntity>,
-    agora: ZonedDateTime,
-  ): DecisaoAlertas =
-    avaliar(anteriores = atuais, atuais = atuais, registrados = registrados, agora = agora)
 
   /** Tempo até as próximas 8h. */
   fun atrasoAteEntregaMs(agora: ZonedDateTime): Long {
@@ -176,11 +170,7 @@ object RegrasAlertaLimite {
       .thenBy { it.periodo.ordinal }
       .thenByDescending { it.percentual }
 
-  private fun medidas(
-    atual: ProgressoLimite,
-    anterior: ProgressoLimite?,
-    hoje: LocalDate,
-  ): List<Medida> {
+  private fun medidas(atual: ProgressoLimite, hoje: LocalDate): List<Medida> {
     val limite = atual.limite
     if (atual.pausado || !limite.alertas) return emptyList()
     val periodo = Medida(
@@ -190,7 +180,6 @@ object RegrasAlertaLimite {
       gastoCentavos = atual.confirmadoCentavos,
       baseCentavos = limite.valorCentavos,
       atingidos = atual.limiaresAtingidos,
-      cresceu = anterior != null && atual.confirmadoCentavos > anterior.confirmadoCentavos,
     )
     // Com o envelope esgotado não há meta a comparar; o alerta do período já cobre o caso.
     val meta = (atual.metaDoDia as? MetaDoDia.Valor)?.let { meta ->
@@ -203,8 +192,6 @@ object RegrasAlertaLimite {
         atingidos = limite.limiares.filter {
           atual.confirmadoHojeCentavos * 100L >= meta.centavos * it
         },
-        cresceu = anterior != null &&
-          atual.confirmadoHojeCentavos > anterior.confirmadoHojeCentavos,
       )
     }
     return listOfNotNull(periodo, meta)
@@ -212,7 +199,6 @@ object RegrasAlertaLimite {
 
   /** Abaixo do maior já tratado nada é novo, nem um limiar incluído depois na lista. */
   private fun limiaresNovos(medida: Medida, registrados: List<AlertaLimiteEntity>): List<Int> {
-    if (!medida.cresceu) return emptyList()
     val maiorTratado = registrados.filter { medida.mesmaSerie(it) }.maxOfOrNull { it.limiar } ?: 0
     return medida.atingidos.filter { it > maiorTratado }
   }

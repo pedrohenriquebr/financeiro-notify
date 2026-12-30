@@ -82,21 +82,6 @@ class DecisoesRepository(
       .map { DecisoesVigentes.derivar(it) }
       .flowOn(Dispatchers.Default)
 
-  /**
-   * Decisões vigentes logo antes de [evento] e as de agora, para medir o que ele mudou. Os eventos
-   * posteriores a ele só aparecem no segundo mapa. A ordem é a da sequência, pois criadoEmMs pode
-   * recuar com o relógio do aparelho.
-   */
-  suspend fun vigentesAntesEAgora(
-    evento: EventoDecisaoEntity,
-  ): Pair<Map<String, EventoDecisaoEntity>, Map<String, EventoDecisaoEntity>> {
-    val eventos = dao.observarEventos().first()
-    val anteriores = eventos.filter {
-      it.dispositivoId != evento.dispositivoId || it.sequencia < evento.sequencia
-    }
-    return DecisoesVigentes.derivar(anteriores) to DecisoesVigentes.derivar(eventos)
-  }
-
   private suspend fun gravar(rascunho: EventoDecisaoEntity): EventoDecisaoEntity =
     dao.inserirComProximaSequencia(rascunho).also { avisarGravacao() }
 

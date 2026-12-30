@@ -76,7 +76,7 @@ O Android 15+ pode ocultar de `NotificationListenerService` conteúdos classific
 - **Dia a dia** é um modelo de limite mensal com meta para hoje: (limite − gasto até ontem) ÷ dias restantes, com teto ajustável.
 - A aba **Principal** mostra a meta de hoje e os três limites ativos com maior percentual confirmado; tocar no card abre **Limites**.
 - O orçamento e as metas do desktop são somente leitura; dá para criar uma cópia editável no celular a partir deles.
-- Os alertas de limite ainda não são enviados: por enquanto, só a preferência é guardada.
+- Os alertas de limite são avaliados ao classificar, ao importar o retrato ou a configuração e ao abrir o app. Cada limiar avisa uma vez por período. Entre 22h e 8h os de semana e mês esperam as 8h, e os do dia são descartados; a partir do quarto aviso do dia, chegam sem som.
 - **Ajustes** fica na engrenagem do topo.
 
 ### Lembrete de almoço

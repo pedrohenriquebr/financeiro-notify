@@ -145,6 +145,14 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     dataStore.edit { prefs -> prefs[KEY_AVISOS_OCULTAR_VALORES] = ocultar }
   }
 
+  /** false até a primeira avaliação de limites por estado (1.11.2) ser mostrada. */
+  suspend fun alertasLimiteIniciados(): Boolean =
+    dataStore.data.first()[KEY_ALERTAS_LIMITE_INICIADOS] ?: false
+
+  suspend fun marcarAlertasLimiteIniciados() {
+    dataStore.edit { prefs -> prefs[KEY_ALERTAS_LIMITE_INICIADOS] = true }
+  }
+
   val monitoredAppsFlow: Flow<List<MonitoredApp>> =
     dataStore.data.map { prefs -> decodeApps(prefs[KEY_MONITORED_APPS]) }
 
@@ -359,5 +367,6 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     private val KEY_CIFRA_LIGADA = booleanPreferencesKey("cifra_canal_ligada")
     private val KEY_AVISOS_LIGADO = booleanPreferencesKey("avisos_categorizar_ligado")
     private val KEY_AVISOS_OCULTAR_VALORES = booleanPreferencesKey("avisos_ocultar_valores")
+    private val KEY_ALERTAS_LIMITE_INICIADOS = booleanPreferencesKey("alertas_limite_iniciados")
   }
 }

@@ -4,6 +4,7 @@ import com.example.domain.DecisaoNaoAplicada
 import com.example.domain.DecisoesDesktop
 import com.example.domain.ResumoImportacaoEstado
 import com.example.domain.SaldosOficiais
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.YearMonth
@@ -25,6 +26,8 @@ sealed interface ResultadoImportacaoEstado {
 class EstadoRepository(
   private val dao: EstadoDao,
   private val nowProvider: () -> Long = { System.currentTimeMillis() },
+  /** Chamado depois de cada retrato gravado, manual ou automático. Falhar nele não desfaz nada. */
+  private val aoImportar: suspend () -> Unit = {},
 ) {
 
   /** null antes da primeira importação. */
@@ -71,6 +74,7 @@ class EstadoRepository(
   /** Troca atômica; em caso de exceção, o retrato anterior permanece. */
   suspend fun importar(novo: EstadoMobileV1) {
     dao.trocarRetrato(meta(novo), contas(novo), transacoes(novo), eventos(novo))
+    avisarImportacao()
   }
 
   /**
@@ -80,8 +84,22 @@ class EstadoRepository(
    * [ResultadoImportacaoEstado.Importado], cabe ao chamador atualizar os avisos da barra
    * (AvisosCategorizar.atualizar), como faz a importação manual.
    */
-  suspend fun importarAutomatico(novo: EstadoMobileV1): ResultadoImportacaoEstado =
-    dao.trocarRetratoSemConfirmacao(meta(novo), contas(novo), transacoes(novo), eventos(novo))
+  suspend fun importarAutomatico(novo: EstadoMobileV1): ResultadoImportacaoEstado {
+    val resultado =
+      dao.trocarRetratoSemConfirmacao(meta(novo), contas(novo), transacoes(novo), eventos(novo))
+    if (resultado == ResultadoImportacaoEstado.Importado) avisarImportacao()
+    return resultado
+  }
+
+  private suspend fun avisarImportacao() {
+    try {
+      aoImportar()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      // O retrato já está gravado.
+    }
+  }
 
   private fun meta(novo: EstadoMobileV1) = EstadoMetaEntity(
     estadoVersao = novo.estadoVersao,

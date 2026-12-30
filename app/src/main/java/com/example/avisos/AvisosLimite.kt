@@ -58,26 +58,30 @@ class AvisosLimite(
   }
 
   /**
-   * Chamar só depois de [evento] estar gravado. Ignorar e desfazer não alertam. Sem permissão ou
-   * com o canal desligado nada é registrado: o que não foi mostrado não conta como enviado.
+   * Avisa os limiares atingidos no período corrente que ainda não foram tratados. Pode ser chamado
+   * a qualquer momento: repetir sem mudança não repete o aviso. Sem permissão ou com o canal
+   * desligado nada é registrado: o que não foi mostrado não conta como enviado.
    */
+  suspend fun reavaliar() = emSerie {
+    if (permitidos()) avaliar(relogio())
+  }
+
+  /** Chamar só depois de [evento] estar gravado. Ignorar e desfazer não alertam. */
   suspend fun aoDecidir(evento: EventoDecisaoEntity) {
     if (evento.tipo != TipoEventoDecisao.CLASSIFICACAO_DEFINIDA.codigo) return
-    emSerie {
-      if (permitidos()) avaliar(evento)
-    }
+    reavaliar()
   }
 
   /**
-   * Mostra os adiados que ainda valem e esquece os demais. Devolve false se ainda é horário de
-   * silêncio (troca de fuso ou de relógio): é preciso tentar mais tarde.
+   * Chamado no fim do silêncio. Mostra os adiados que ainda valem. Devolve false se ainda é horário
+   * de silêncio (troca de fuso ou de relógio): é preciso tentar mais tarde.
    */
   suspend fun entregarAdiados(): Boolean = emSerie {
     val agora = relogio()
     if (RegrasAviso.horarioSilencioso(agora.hour)) {
       false
     } else {
-      if (permitidos()) entregar(agora)
+      if (permitidos()) avaliar(agora)
       true
     }
   }
@@ -88,28 +92,32 @@ class AvisosLimite(
     if (ativo && prefs.getAvisosPrefs().ocultarValores) publicar(texto = null, silencioso = true)
   }
 
-  private suspend fun avaliar(evento: EventoDecisaoEntity) {
-    val agora = relogio()
-    val (antes, depois) = decisoesRepository.vigentesAntesEAgora(evento)
+  /**
+   * A primeira avaliação no aparelho só se conclui depois de mostrada: no silêncio nada é gravado,
+   * para o que já estourou não ser descartado nem marcado sem o usuário ver.
+   */
+  private suspend fun avaliar(agora: ZonedDateTime) {
+    val inicial = !prefs.alertasLimiteIniciados()
+    if (inicial && RegrasAviso.horarioSilencioso(agora.hour)) {
+      agendar(agora)
+      return
+    }
+    val decisoes = decisoesRepository.observarDecisoesVigentes().first()
     aplicar(
       RegrasAlertaLimite.avaliar(
-        anteriores = progressos(antes, agora),
-        atuais = progressos(depois, agora),
+        atuais = progressos(decisoes, agora),
         registrados = alertasDao.listar(),
         agora = agora,
+        inicial = inicial,
       ),
       agora,
     )
+    if (inicial) prefs.marcarAlertasLimiteIniciados()
   }
 
-  private suspend fun entregar(agora: ZonedDateTime) {
-    val registrados = alertasDao.listar()
-    if (registrados.none { it.estado == EstadoAlerta.ADIADO.codigo }) return
-    val decisoes = decisoesRepository.observarDecisoesVigentes().first()
-    aplicar(
-      RegrasAlertaLimite.entregarAdiados(progressos(decisoes, agora), registrados, agora),
-      agora,
-    )
+  private fun agendar(agora: ZonedDateTime) {
+    // Sem o agendamento, o que ficou para depois ainda sai ao abrir o app.
+    runCatching { agendarEntrega(RegrasAlertaLimite.atrasoAteEntregaMs(agora)) }
   }
 
   /** Grava antes de mostrar: uma falha no meio perde um aviso, mas nunca o repete. */
@@ -120,10 +128,7 @@ class AvisosLimite(
       remover = decisao.remover,
       limparAntesDeMs = agora.toInstant().minus(RETENCAO).toEpochMilli(),
     )
-    if (decisao.temAdiados) {
-      // Sem o agendamento, os adiados ainda saem ao abrir o app.
-      runCatching { agendarEntrega(RegrasAlertaLimite.atrasoAteEntregaMs(agora)) }
-    }
+    if (decisao.temAdiados) agendar(agora)
     decisao.aviso?.let { aviso ->
       val ocultar = prefs.getAvisosPrefs().ocultarValores
       publicar(

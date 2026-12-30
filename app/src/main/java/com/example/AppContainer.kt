@@ -70,6 +70,8 @@ class AppContainer(context: Context) {
     dao = database.configDao(),
     decisoesDao = database.decisoesDao(),
     decisoesRepository = decisoesRepository,
+    // Só é chamada depois que o container está montado.
+    aoImportar = { avisosLimite.reavaliar() },
   )
 
   val cifraDoCanal: CifraDoCanal = CifraDoCanal(
@@ -88,7 +90,10 @@ class AppContainer(context: Context) {
     aoLerConfig = cifraDoCanal::registrarDesktop,
   )
 
-  val estadoRepository: EstadoRepository = EstadoRepository(dao = database.estadoDao())
+  val estadoRepository: EstadoRepository = EstadoRepository(
+    dao = database.estadoDao(),
+    aoImportar = { avisosLimite.reavaliar() },
+  )
 
   val estadoImportador: EstadoImportador = EstadoImportador(
     contentResolver = appContext.contentResolver,
