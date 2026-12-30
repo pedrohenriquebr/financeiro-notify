@@ -5,12 +5,14 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.listener.RawNotificationPayload
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -65,6 +67,10 @@ class CaptureRepositoryRoomTest {
   fun tearDown() {
     db.close()
     prefsScope.cancel()
+    // Espera o DataStore terminar a escrita em andamento antes de apagar a
+    // pasta: apagar no meio vazava excecao assincrona para o teste seguinte
+    // (flake conhecido que derrubou a release 1.11.0 nos testes unitarios).
+    runBlocking { prefsScope.coroutineContext[Job]?.join() }
     tempDir.deleteRecursively()
   }
 

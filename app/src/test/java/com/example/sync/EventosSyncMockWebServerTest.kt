@@ -13,12 +13,14 @@ import com.example.data.FinanceiroDao
 import com.example.data.NotificationRecordEntity
 import com.example.data.SyncBatchEntity
 import com.example.domain.NaturezaMovimento
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -98,6 +100,10 @@ class EventosSyncMockWebServerTest {
     server.shutdown()
     db.close()
     prefsScope.cancel()
+    // Espera o DataStore terminar a escrita em andamento antes de apagar a
+    // pasta: apagar no meio vazava excecao assincrona para o teste seguinte
+    // (flake conhecido que derrubou a release 1.11.0 nos testes unitarios).
+    runBlocking { prefsScope.coroutineContext[Job]?.join() }
     tempDir.deleteRecursively()
   }
 

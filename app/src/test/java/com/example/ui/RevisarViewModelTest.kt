@@ -24,6 +24,7 @@ import com.example.domain.DadosFicticios.regra
 import com.example.domain.EscolhaCategoria
 import com.example.domain.MotivoForaDaSoma
 import com.example.domain.NaturezaMovimento
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +38,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -97,6 +99,10 @@ class RevisarViewModelTest {
     viewModel.viewModelScope.cancel()
     db.close()
     prefsScope.cancel()
+    // Espera o DataStore terminar a escrita em andamento antes de apagar a
+    // pasta: apagar no meio vazava excecao assincrona para o teste seguinte
+    // (flake conhecido que derrubou a release 1.11.0 nos testes unitarios).
+    runBlocking { prefsScope.coroutineContext[Job]?.join() }
     tempDir.deleteRecursively()
     Dispatchers.resetMain()
   }

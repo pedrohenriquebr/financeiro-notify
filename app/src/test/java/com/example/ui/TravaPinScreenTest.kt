@@ -10,10 +10,12 @@ import com.example.trava.FaseTrava
 import com.example.trava.TravaPin
 import com.example.trava.TravaPinStore
 import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -37,6 +39,7 @@ class TravaPinScreenTest {
   @After
   fun tearDown() {
     escopo.cancel()
+    runBlocking { escopo.coroutineContext[Job]?.join() }
     pasta.deleteRecursively()
   }
 
