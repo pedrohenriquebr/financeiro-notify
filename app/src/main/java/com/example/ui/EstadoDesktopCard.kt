@@ -65,7 +65,7 @@ internal fun EstadoDesktopCard(
       if (atual != null) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           InfoRow("Gerado em", UiFormatters.formatarInstante(atual.geradoEm))
-          InfoRow("Conciliação", UiFormatters.rotuloConciliacao(atual.conciliadoAte))
+          InfoRow("Saldo", UiFormatters.rotuloConciliacao(atual.conciliadoAte))
         }
       }
       state.decisoes.textoContagem?.let { contagem ->

@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -44,19 +42,22 @@ fun DetalheScreen(
     modifier = modifier.fillMaxSize(),
     contentAlignment = Alignment.TopCenter,
   ) {
-    Column(
-      modifier = Modifier
-        .widthIn(max = 680.dp)
-        .fillMaxSize()
-        .verticalScroll(rememberScrollState())
-        .padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      val movimento = state.movimento
-      if (movimento == null) {
-        Text("Este aviso não está mais no celular.")
-      } else {
-        val registro = movimento.registro
+    val largura = Modifier
+      .widthIn(max = 680.dp)
+      .fillMaxSize()
+    val movimento = state.movimento
+    if (movimento == null) {
+      Text("Este aviso não está mais no celular.", modifier = largura.padding(16.dp))
+    } else {
+      val registro = movimento.registro
+      SeletorDecisao(
+        registro = registro,
+        escolha = state.escolha,
+        decisaoAtual = movimento.decisao,
+        onConfirmar = { natureza, categoria -> onConfirmar(registro, natureza, categoria) },
+        onIgnorar = { onIgnorar(registro) },
+        modifier = largura,
+      ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
           SensitiveToggleButton(
             showSensitive = showSensitive,
@@ -64,14 +65,16 @@ fun DetalheScreen(
           )
         }
         AvisoCard(registro = registro, showSensitive = showSensitive)
+        state.oficial?.let { oficial ->
+          Column(
+            modifier = Modifier.testTag("detalhe_oficial"),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Text("Transação no extrato", style = MaterialTheme.typography.titleSmall)
+            TransacaoOficialCard(item = oficial, showSensitive = showSensitive)
+          }
+        }
         DecisaoCard(movimento = movimento, onDesfazer = { onDesfazer(registro) })
-        SeletorDecisao(
-          registro = registro,
-          escolha = state.escolha,
-          decisaoAtual = movimento.decisao,
-          onConfirmar = { natureza, categoria -> onConfirmar(registro, natureza, categoria) },
-          onIgnorar = { onIgnorar(registro) },
-        )
       }
     }
   }

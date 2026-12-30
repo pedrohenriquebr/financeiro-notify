@@ -53,7 +53,11 @@ data class EdicaoLimite(
   val formulario: FormularioLimite,
   /** Só depois de tentar salvar, para não acusar campos ainda não preenchidos. */
   val mostrarErros: Boolean = false,
-)
+  /** Como o formulário foi aberto, para saber se há o que descartar. */
+  val original: FormularioLimite = formulario,
+) {
+  val alterado: Boolean get() = formulario != original
+}
 
 /** Aba Limites: painel do dia, criação e edição. Nada aqui altera a configuração do desktop. */
 class LimitesViewModel(
@@ -138,6 +142,10 @@ class LimitesViewModel(
   var edicao: EdicaoLimite? by mutableStateOf(null)
     private set
 
+  /** Pergunta aberta antes de descartar o que foi alterado. */
+  var confirmarDescarte: Boolean by mutableStateOf(false)
+    private set
+
   private val _mensagens = Channel<String>(Channel.BUFFERED)
   val mensagens: Flow<String> = _mensagens.receiveAsFlow()
 
@@ -156,9 +164,19 @@ class LimitesViewModel(
     edicao = edicao?.copy(formulario = formulario)
   }
 
+  /** Voltar e Cancelar: só pergunta se algo mudou. */
+  fun pedirFechar() {
+    if (edicao?.alterado == true) confirmarDescarte = true else fechar()
+  }
+
+  fun continuarEditando() {
+    confirmarDescarte = false
+  }
+
   /** Fecha sem salvar. */
   fun fechar() {
     edicao = null
+    confirmarDescarte = false
   }
 
   fun salvar() {
@@ -178,6 +196,7 @@ class LimitesViewModel(
 
   private fun abrir(formulario: FormularioLimite) {
     edicao = EdicaoLimite(formulario)
+    confirmarDescarte = false
   }
 
   /** Ignora toques enquanto a gravação anterior não termina; em caso de erro, nada se perde. */

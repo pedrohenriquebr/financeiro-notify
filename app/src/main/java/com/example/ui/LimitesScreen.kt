@@ -53,6 +53,8 @@ fun LimitesScreen(
   onConfigurarMeta: (ConfigMetaEntity) -> Unit,
   onCriarDoOrcamento: (OrcamentoRegistrado) -> Unit,
   modifier: Modifier = Modifier,
+  /** Na aba Plano, o orçamento e as metas ficam nas partes próprias. */
+  somenteLimites: Boolean = false,
 ) {
   val painel = state.painel
   Box(
@@ -98,6 +100,7 @@ fun LimitesScreen(
       }
 
       secaoDeLimites("Mês", painel.mes, showSensitive, onEditar)
+      if (somenteLimites) return@LazyColumn
       if (!state.configImportada) {
         item(key = "sem_config") {
           CartaoSimples(tag = "limites_sem_config_card") {
@@ -110,6 +113,7 @@ fun LimitesScreen(
               "Para ver o orçamento e as metas planejadas, importe a configuração do desktop em " +
                 "Ajustes (engrenagem no topo).",
             )
+            BotaoImportar()
           }
         }
       } else {
@@ -358,7 +362,7 @@ private fun OrcamentoCard(
 }
 
 @Composable
-private fun MetasCard(
+internal fun MetasCard(
   metas: List<MetaPlanejada>,
   showSensitive: Boolean,
   onConfigurar: (ConfigMetaEntity) -> Unit,
