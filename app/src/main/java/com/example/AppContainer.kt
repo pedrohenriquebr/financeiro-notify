@@ -21,6 +21,8 @@ import com.example.data.FinanceiroDao
 import com.example.data.LembreteAlmocoRepository
 import com.example.data.LimitesRepository
 import com.example.domain.ConteudoCifrado
+import com.example.itau.pdf.PdfBoxTextExtractor
+import com.example.itau.pdf.PdfTextExtractor
 import com.example.sync.CifraDoCanal
 import com.example.sync.CanalAutomatico
 import com.example.sync.DriveApiClient
@@ -163,6 +165,8 @@ class AppContainer(context: Context) {
     garantirPasta = { token -> syncEngine.ensureFolder(token) },
     cifrador = { cifraDoCanal.cifrador(ConteudoCifrado.EXTRATO) },
   )
+
+  val pdfTextExtractor: PdfTextExtractor by lazy { PdfBoxTextExtractor(appContext) }
 
   /** Depois de importar, faz o mesmo que a importação manual em AppViewModel. */
   val canalAutomatico: CanalAutomatico = CanalAutomatico(

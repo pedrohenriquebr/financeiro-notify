@@ -18,9 +18,21 @@ object Extrato {
   const val PROP_FORMATO = "formato"
   const val PROP_NOME_ORIGINAL = "nomeOriginal"
 
-  enum class Formato(val extensao: String, val mimeType: String) {
+  const val TIPO_ITAU_CC = "extrato-itau-cc-v1"
+  const val PROP_CONTENT_HASH = "contentHash"
+
+  enum class Formato(
+    val extensao: String,
+    val mimeType: String,
+    /** Prefixo do nome no Drive e valor da propriedade "tipo". */
+    val tipo: String = TIPO,
+    /** Sem a cifra do canal ligada, o envio é recusado. */
+    val exigeCifra: Boolean = false,
+  ) {
     OFX("ofx", "application/x-ofx"),
     CSV("csv", "text/csv"),
+    /** Gerado pelo importador de PDF; [validar] nunca o devolve. */
+    ITAU_CC_JSON("json", "application/json", TIPO_ITAU_CC, exigeCifra = true),
   }
 
   sealed interface Validacao {
@@ -71,7 +83,7 @@ object Extrato {
 
   /** extrato-v1-AAAAMMDDHHMMSS-<12 primeiros do sha256>.<ofx|csv>, com a hora em UTC. */
   fun nomeNoDrive(instanteMs: Long, sha256: String, formato: Formato): String =
-    "$TIPO-${dataNoNome.format(Instant.ofEpochMilli(instanteMs))}-${sha256.take(12)}.${formato.extensao}"
+    "${formato.tipo}-${dataNoNome.format(Instant.ofEpochMilli(instanteMs))}-${sha256.take(12)}.${formato.extensao}"
 
   /** null se o nome puder expor caminho, conta ou outro número longo. */
   fun nomeOriginalSeguro(nome: String?): String? =
@@ -79,7 +91,7 @@ object Extrato {
 
   fun appProperties(sha256: String, formato: Formato, nomeOriginal: String?): Map<String, String> =
     buildMap {
-      put(PROP_TIPO, TIPO)
+      put(PROP_TIPO, formato.tipo)
       put(PROP_SHA256, sha256)
       put(PROP_FORMATO, formato.extensao)
       nomeOriginalSeguro(nomeOriginal)?.let { put(PROP_NOME_ORIGINAL, it) }

@@ -65,6 +65,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.itau.pdf.PdfTextExtractor
+import com.example.domain.Extrato
 import com.example.avisos.DestinoAviso
 import com.example.listener.NotificationAccessHelper
 import com.example.trava.FaseTrava
@@ -102,6 +104,9 @@ import com.example.ui.Navegacao
 import com.example.ui.RegrasCard
 import com.example.ui.RegrasScreen
 import com.example.ui.RegrasViewModel
+import com.example.ui.importitau.ImportarItauCard
+import com.example.ui.importitau.ImportarItauViewModel
+import com.example.ui.importitau.PreviaItauDialog
 import com.example.ui.RevisarScreen
 import com.example.ui.RevisarViewModel
 import com.example.ui.Rota
@@ -217,6 +222,13 @@ class MainActivity : ComponentActivity() {
             contentResolver = app.contentResolver,
           )
         )
+        val itauVm: ImportarItauViewModel = viewModel(
+          factory = ImportarItauViewModel.Factory(
+            extrator = app.container.pdfTextExtractor,
+            envio = app.container.envioExtrato,
+            prefs = app.container.preferencesStore,
+          )
+        )
         val cifraVm: CifraViewModel = viewModel(
           factory = CifraViewModel.Factory(
             cifra = app.container.cifraDoCanal,
@@ -235,6 +247,7 @@ class MainActivity : ComponentActivity() {
           planoViewModel = planoVm,
           analiseViewModel = analiseVm,
           decisoesDesktopViewModel = decisoesDesktopVm,
+          itauViewModel = itauVm,
           regrasViewModel = regrasVm,
           cifraViewModel = cifraVm,
           destinoAviso = destino,
@@ -313,6 +326,7 @@ private fun FinanceiroRootScreen(
   planoViewModel: PlanoViewModel,
   analiseViewModel: AnaliseViewModel,
   decisoesDesktopViewModel: DecisoesDesktopViewModel,
+  itauViewModel: ImportarItauViewModel,
   regrasViewModel: RegrasViewModel,
   cifraViewModel: CifraViewModel,
   destinoAviso: DestinoAviso?,
@@ -360,6 +374,20 @@ private fun FinanceiroRootScreen(
     contract = ActivityResultContracts.OpenDocument()
   ) { uri ->
     if (uri != null) extratoViewModel.preparar(uri)
+  }
+  val itauState by itauViewModel.uiState.collectAsStateWithLifecycle()
+  val itauLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument()
+  ) { uri ->
+    if (uri != null) {
+      val resolver = context.applicationContext.contentResolver
+      // Só leitura, sem permissão persistente nem cópia em disco.
+      itauViewModel.preparar {
+        checkNotNull(resolver.openInputStream(uri)).use {
+          Extrato.lerComLimite(it, PdfTextExtractor.LIMITE_BYTES)
+        }
+      }
+    }
   }
 
   val escolherExtrato: () -> Unit = {
@@ -898,6 +926,18 @@ private fun FinanceiroRootScreen(
                     )
                   }
                 }
+                item(key = "itau_section") {
+                  ImportarItauCard(
+                    state = itauState,
+                    onContaRef = itauViewModel::definirConta,
+                    onEscolher = {
+                      runCatching { itauLauncher.launch(arrayOf("application/pdf")) }.onFailure {
+                        Toast.makeText(context, "Nenhum seletor de arquivos disponível.", Toast.LENGTH_SHORT).show()
+                      }
+                    },
+                    onCancelar = itauViewModel::cancelar,
+                  )
+                }
               },
             )
           }
@@ -912,6 +952,11 @@ private fun FinanceiroRootScreen(
       cifraLigada = cifraState.prefs.ligada,
       onConfirmar = extratoViewModel::confirmar,
       onCancelar = extratoViewModel::cancelar,
+    )
+    PreviaItauDialog(
+      state = itauState,
+      onConfirmar = itauViewModel::confirmar,
+      onCancelar = itauViewModel::cancelar,
     )
   }
 }
