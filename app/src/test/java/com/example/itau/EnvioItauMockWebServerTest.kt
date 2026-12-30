@@ -14,6 +14,7 @@ import com.example.sync.EnvioExtrato
 import com.example.sync.ResultadoEnvioExtrato
 import com.example.sync.SilentTokenResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -79,6 +80,9 @@ class EnvioItauMockWebServerTest {
   fun tearDown() {
     server.shutdown()
     scope.cancel()
+    // Espera o DataStore terminar antes de apagar a pasta (mesma classe de
+    // flake corrigida nos demais testes; este arquivo ficou de fora).
+    runBlocking { scope.coroutineContext[Job]?.join() }
     pasta.deleteRecursively()
   }
 
