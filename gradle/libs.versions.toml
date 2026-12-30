@@ -44,6 +44,7 @@ googleid = "1.1.1"
 kotlinxSerializationJson = "1.13.0"
 workRuntimeKtx = "2.12.0"
 playServicesAuth = "22.0.0"
+pdfboxAndroid = "2.0.27.0"
 
 
 [libraries]
@@ -105,6 +106,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workRuntimeKtx" }
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 
+pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

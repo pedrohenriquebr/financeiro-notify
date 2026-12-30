@@ -1,0 +1,15 @@
+extrato conta corrente
+PESSOA TITULAR FICTICIA
+agência 0000 conta 00000-0
+período: 01/06/2026 a 03/06/2026
+emitido em: 04/06/2026 09:00:00
+saldo em conta: R$ 9.999,99
+
+Data        Lançamentos                             Valor (R$)     Saldo (R$)
+03/06/2026  SALDO DO DIA                                             1.100,01
+03/06/2026  PIX RECEBIDO PESSOA FICTICIA B              200,01
+=== pagina ===
+     Data        Lançamentos                             Valor (R$)     Saldo (R$)
+     02/06/2026  SALDO DO DIA                                               900,00
+     02/06/2026  PIX ENVIADO PESSOA FICTICIA A              -100,00
+     saldo final: R$ 1.100,01

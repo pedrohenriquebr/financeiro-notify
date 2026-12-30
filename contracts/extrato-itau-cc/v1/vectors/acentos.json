@@ -1,0 +1,43 @@
+{
+  "documento": {
+    "schema": "extrato-itau-cc",
+    "schema_version": 1,
+    "parser_version": "1.0.0",
+    "layout_id": "itau-cc-v1",
+    "norm_version": 1,
+    "conta_ref": "itau-cc-principal",
+    "periodo": {
+      "inicio": "2026-06-01",
+      "fim": "2026-06-03"
+    },
+    "emitido_em": "2026-06-04T09:00:00",
+    "saldo_inicial_implicito_centavos": 10000,
+    "saldo_final_centavos": 7550,
+    "dias": [
+      {
+        "data": "2026-06-02",
+        "parcial": false,
+        "saldo_centavos": null,
+        "lancamentos": [
+          {
+            "tipo": "PAGAMENTO",
+            "descricao": "Padaria  São João  Fictícia Nº 7",
+            "valor_centavos": -1550,
+            "ocorrencia": 1
+          },
+          {
+            "tipo": "OUTRO",
+            "descricao": "Ａçaí da praça – loja fictícia",
+            "valor_centavos": -900,
+            "ocorrencia": 1
+          }
+        ]
+      }
+    ],
+    "content_hash": "sha256:b7bbc4e58df45965d5b64e005651bc759e10412d3790dcfd96cf630ef4870da9"
+  },
+  "chaves": [
+    "c966583bd41d714e0d1833cf4f3c16c4ba96cc48e3d10dcc46e9d87087b39d6d",
+    "e018905581bb104e9831b96d3e33673ccfe3eee5fc2411510552d1db483c4564"
+  ]
+}

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.Extrato
 import com.example.parser.MotivoDescarte
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -116,15 +117,23 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     }
   )
 
-  val extratoFlow: Flow<ExtratoPrefs> = dataStore.data.map { prefs -> lerExtrato(prefs) }
+  val extratoFlow: Flow<ExtratoPrefs> = dataStore.data.map { lerExtrato(it, KEY_EXTRATO) }
 
-  suspend fun getExtrato(): ExtratoPrefs = extratoFlow.first()
+  /** Estado do JSON do importador de PDF, separado para não apagar o do OFX/CSV. */
+  val extratoItauFlow: Flow<ExtratoPrefs> = dataStore.data.map { lerExtrato(it, KEY_EXTRATO_ITAU) }
 
-  suspend fun editarExtrato(alterar: (ExtratoPrefs) -> ExtratoPrefs) {
+  suspend fun getExtrato(tipo: String = Extrato.TIPO): ExtratoPrefs =
+    lerExtrato(dataStore.data.first(), chaveExtrato(tipo))
+
+  suspend fun editarExtrato(tipo: String = Extrato.TIPO, alterar: (ExtratoPrefs) -> ExtratoPrefs) {
+    val chave = chaveExtrato(tipo)
     dataStore.edit { prefs ->
-      prefs[KEY_EXTRATO] = json.encodeToString(alterar(lerExtrato(prefs)))
+      prefs[chave] = json.encodeToString(alterar(lerExtrato(prefs, chave)))
     }
   }
+
+  private fun chaveExtrato(tipo: String) =
+    if (tipo == Extrato.TIPO_ITAU_CC) KEY_EXTRATO_ITAU else KEY_EXTRATO
 
   suspend fun getAvisosPrefs(): AvisosPrefs = lerAvisos(dataStore.data.first())
 
@@ -311,8 +320,8 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     return salva.copy(ligada = prefs[KEY_CIFRA_LIGADA] ?: false)
   }
 
-  private fun lerExtrato(prefs: Preferences): ExtratoPrefs {
-    val raw = prefs[KEY_EXTRATO] ?: return ExtratoPrefs()
+  private fun lerExtrato(prefs: Preferences, chave: Preferences.Key<String>): ExtratoPrefs {
+    val raw = prefs[chave] ?: return ExtratoPrefs()
     return runCatching { json.decodeFromString<ExtratoPrefs>(raw) }.getOrDefault(ExtratoPrefs())
   }
 
@@ -345,6 +354,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     private val KEY_DISPOSITIVO_ID = stringPreferencesKey("dispositivo_id")
     private val KEY_CANAL_AUTOMATICO = stringPreferencesKey("canal_automatico_json")
     private val KEY_EXTRATO = stringPreferencesKey("extrato_json")
+    private val KEY_EXTRATO_ITAU = stringPreferencesKey("extrato_itau_cc_json")
     private val KEY_CIFRA = stringPreferencesKey("cifra_canal_json")
     private val KEY_CIFRA_LIGADA = booleanPreferencesKey("cifra_canal_ligada")
     private val KEY_AVISOS_LIGADO = booleanPreferencesKey("avisos_categorizar_ligado")

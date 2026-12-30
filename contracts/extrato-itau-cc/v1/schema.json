@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "extrato-itau-cc v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "schema_version", "parser_version", "layout_id", "norm_version", "conta_ref", "periodo", "emitido_em", "saldo_inicial_implicito_centavos", "saldo_final_centavos", "dias", "content_hash"],
+  "properties": {
+    "schema": { "const": "extrato-itau-cc" },
+    "schema_version": { "const": 1 },
+    "parser_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "layout_id": { "const": "itau-cc-v1" },
+    "norm_version": { "const": 1 },
+    "conta_ref": { "type": "string", "pattern": "^(?!.*[0-9]{3})[a-z][a-z0-9-]{0,39}$" },
+    "periodo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inicio", "fim"],
+      "properties": { "inicio": { "$ref": "#/$defs/data" }, "fim": { "$ref": "#/$defs/data" } }
+    },
+    "emitido_em": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$" },
+    "saldo_inicial_implicito_centavos": { "type": "integer" },
+    "saldo_final_centavos": { "type": "integer" },
+    "dias": { "type": "array", "items": { "$ref": "#/$defs/dia" } },
+    "content_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+  },
+  "$defs": {
+    "data": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "dia": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data", "parcial", "saldo_centavos", "lancamentos"],
+      "properties": {
+        "data": { "$ref": "#/$defs/data" },
+        "parcial": { "type": "boolean" },
+        "saldo_centavos": { "type": ["integer", "null"] },
+        "lancamentos": { "type": "array", "items": { "$ref": "#/$defs/lancamento" } }
+      }
+    },
+    "lancamento": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tipo", "descricao", "valor_centavos", "ocorrencia"],
+      "properties": {
+        "tipo": { "type": "string", "minLength": 1 },
+        "descricao": { "type": "string" },
+        "valor_centavos": { "type": "integer" },
+        "ocorrencia": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

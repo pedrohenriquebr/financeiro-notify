@@ -21,8 +21,8 @@ android {
     minSdk = 26
     targetSdk = 36
     // Versionamento semântico major.minor.patch; versionCode sempre crescente.
-    versionCode = 12
-    versionName = "1.10.1"
+    versionCode = 13
+    versionName = "1.11.0"
 
     // Data do build exibida em Ajustes > Versão do app. O CI pode fixar via
     // variável BUILD_DATE; localmente usa a data atual em America/Sao_Paulo.
@@ -151,6 +151,8 @@ dependencies {
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // Texto posicionado do extrato em PDF (Apache 2.0); só PdfBoxTextExtractor a usa.
+  implementation(libs.pdfbox.android)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

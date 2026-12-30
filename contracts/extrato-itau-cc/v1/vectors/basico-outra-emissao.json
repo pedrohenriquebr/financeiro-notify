@@ -1,0 +1,50 @@
+{
+  "documento": {
+    "schema": "extrato-itau-cc",
+    "schema_version": 1,
+    "parser_version": "1.0.0",
+    "layout_id": "itau-cc-v1",
+    "norm_version": 1,
+    "conta_ref": "itau-cc-principal",
+    "periodo": {
+      "inicio": "2026-06-01",
+      "fim": "2026-06-03"
+    },
+    "emitido_em": "2026-06-05T18:30:00",
+    "saldo_inicial_implicito_centavos": 100000,
+    "saldo_final_centavos": 110001,
+    "dias": [
+      {
+        "data": "2026-06-02",
+        "parcial": false,
+        "saldo_centavos": 90000,
+        "lancamentos": [
+          {
+            "tipo": "PIX ENVIADO",
+            "descricao": "PESSOA FICTICIA A",
+            "valor_centavos": -10000,
+            "ocorrencia": 1
+          }
+        ]
+      },
+      {
+        "data": "2026-06-03",
+        "parcial": false,
+        "saldo_centavos": 110001,
+        "lancamentos": [
+          {
+            "tipo": "PIX RECEBIDO",
+            "descricao": "PESSOA FICTICIA B",
+            "valor_centavos": 20001,
+            "ocorrencia": 1
+          }
+        ]
+      }
+    ],
+    "content_hash": "sha256:2d59d8de59abd342a06dc6c0af2f05f6f9d6a3153557acde1b142cf339e60cd7"
+  },
+  "chaves": [
+    "f50d1e9d5ea7c54a37cf0f9ba795929e40d28f477a7606005a9aac4fb1eb2024",
+    "feadd608ae2d66a5983e4abe23f372c46ae9ddd7dde1578f3bb940b0b39f6587"
+  ]
+}

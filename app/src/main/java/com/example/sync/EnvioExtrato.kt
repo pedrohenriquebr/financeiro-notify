@@ -13,8 +13,13 @@ class ExtratoLido(
   val bytes: ByteArray,
   val formato: Extrato.Formato,
   val nomeOriginal: String?,
+  /** Hash do conteúdo sem os campos que mudam a cada emissão; só o JSON do Itaú tem. */
+  val contentHash: String? = null,
 ) {
   val sha256: String = Extrato.sha256(bytes)
+
+  /** O que decide se este conteúdo já foi enviado. */
+  val identidade: String = contentHash ?: sha256
 }
 
 sealed interface ResultadoEnvioExtrato {
@@ -49,28 +54,35 @@ class EnvioExtrato(
     } catch (e: CancellationException) {
       throw e
     } catch (e: FalhaEnvio) {
-      falhar(e.mensagem)
+      falhar(extrato.formato, e.mensagem)
     } catch (e: CifraRecusadaException) {
-      falhar(e.message.orEmpty())
+      falhar(extrato.formato, e.message.orEmpty())
     } catch (e: Exception) {
       // A mensagem original pode trazer dados do arquivo; não repassar.
-      falhar("Falha inesperada ao enviar. Tente de novo.")
+      falhar(extrato.formato, "Falha inesperada ao enviar. Tente de novo.")
     }
   }
 
-  private suspend fun falhar(mensagem: String): ResultadoEnvioExtrato {
-    prefs.editarExtrato { it.copy(erro = mensagem) }
+  private suspend fun falhar(
+    formato: Extrato.Formato,
+    mensagem: String,
+  ): ResultadoEnvioExtrato {
+    prefs.editarExtrato(formato.tipo) { it.copy(erro = mensagem) }
     return ResultadoEnvioExtrato.Falha(mensagem)
   }
 
   private suspend fun executar(extrato: ExtratoLido): ResultadoEnvioExtrato {
-    val salvo = prefs.getExtrato()
-    if (Extrato.jaEnviado(extrato.sha256, salvo.ultimoSha256)) {
-      prefs.editarExtrato { it.copy(erro = null) }
+    val tipo = extrato.formato.tipo
+    val salvo = prefs.getExtrato(tipo)
+    if (Extrato.jaEnviado(extrato.identidade, salvo.ultimoSha256)) {
+      prefs.editarExtrato(tipo) { it.copy(erro = null) }
       return ResultadoEnvioExtrato.JaEnviado
     }
     if (prefs.getDriveFolderId().isNullOrBlank()) {
       throw FalhaEnvio("Conecte o Google Drive antes de enviar.")
+    }
+    if (extrato.formato.exigeCifra && cifrador() == null) {
+      throw FalhaEnvio("Ligue a cifra do canal em Ajustes. Este extrato só é enviado cifrado.")
     }
 
     val sessao = when (val token = tokenProvider.getAccessTokenSilently()) {
@@ -85,27 +97,35 @@ class EnvioExtrato(
         accessToken = it,
         folderId = pasta.id,
         appProperties = mapOf(
-          Extrato.PROP_TIPO to Extrato.TIPO,
-          Extrato.PROP_SHA256 to extrato.sha256,
+          Extrato.PROP_TIPO to tipo,
+          if (extrato.contentHash != null) {
+            Extrato.PROP_CONTENT_HASH to extrato.contentHash
+          } else {
+            Extrato.PROP_SHA256 to extrato.sha256
+          },
         ),
       )
     }.valorOuFalha()
 
-    val anterior = salvo.reserva?.takeIf { it.sha256 == extrato.sha256 }
-    if (Extrato.jaEnviado(extrato.sha256, salvo.ultimoSha256, noDrive)) {
+    val anterior = salvo.reserva?.takeIf { it.sha256 == extrato.identidade }
+    if (Extrato.jaEnviado(extrato.identidade, salvo.ultimoSha256, noDrive)) {
       // O envio anterior chegou, mas a resposta se perdeu.
-      if (anterior != null && anterior.driveFileId in noDrive) return concluir(anterior)
-      prefs.editarExtrato { it.copy(erro = null, reserva = null) }
+      if (anterior != null && anterior.driveFileId in noDrive) return concluir(tipo, anterior)
+      prefs.editarExtrato(tipo) { it.copy(erro = null, reserva = null) }
       return ResultadoEnvioExtrato.JaEnviado
     }
 
     val reserva = anterior ?: ReservaExtrato(
-      sha256 = extrato.sha256,
+      sha256 = extrato.identidade,
       driveFileId = comRenovacao(sessao) { driveApi.generateFileId(it) }.valorOuFalha(),
-      nome = Extrato.nomeNoDrive(nowProvider(), extrato.sha256, extrato.formato),
-    ).also { nova -> prefs.editarExtrato { it.copy(reserva = nova) } }
+      nome = Extrato.nomeNoDrive(nowProvider(), extrato.identidade, extrato.formato),
+    ).also { nova -> prefs.editarExtrato(tipo) { it.copy(reserva = nova) } }
 
     val cifrar = cifrador()
+    // A cifra pode ter sido desligada desde a conferência acima.
+    if (extrato.formato.exigeCifra && cifrar == null) {
+      throw FalhaEnvio("Ligue a cifra do canal em Ajustes. Este extrato só é enviado cifrado.")
+    }
     val conteudo = Extrato.proteger(extrato.bytes, cifrar)
     val envio = comRenovacao(sessao) {
       driveApi.uploadMultipart(
@@ -119,21 +139,21 @@ class EnvioExtrato(
           extrato.formato,
           // Cifrado, o nome original também não sai do aparelho.
           extrato.nomeOriginal.takeIf { cifrar == null },
-        ),
+        ) + listOfNotNull(extrato.contentHash?.let { Extrato.PROP_CONTENT_HASH to it }),
         fileId = reserva.driveFileId,
       )
     }
     if (envio is DriveApiResult.Conflict409) {
       // ID já usado e a busca não achou o arquivo: está na lixeira ou fora da pasta.
-      prefs.editarExtrato { it.copy(reserva = null) }
+      prefs.editarExtrato(tipo) { it.copy(reserva = null) }
       throw FalhaEnvio("Conflito no Google Drive. Toque em enviar de novo.")
     }
     envio.valorOuFalha()
-    return concluir(reserva)
+    return concluir(tipo, reserva)
   }
 
-  private suspend fun concluir(reserva: ReservaExtrato): ResultadoEnvioExtrato {
-    prefs.editarExtrato {
+  private suspend fun concluir(tipo: String, reserva: ReservaExtrato): ResultadoEnvioExtrato {
+    prefs.editarExtrato(tipo) {
       it.copy(
         ultimoSha256 = reserva.sha256,
         ultimoNome = reserva.nome,

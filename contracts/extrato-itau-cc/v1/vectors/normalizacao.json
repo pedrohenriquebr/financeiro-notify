@@ -1,0 +1,18 @@
+[
+  {
+    "entrada": "  Padaria São  João ",
+    "esperado": "PADARIA SAO JOAO"
+  },
+  {
+    "entrada": "Ａçaí – nº 7",
+    "esperado": "ACAI – NO 7"
+  },
+  {
+    "entrada": "TED FICTÍCIA\t01",
+    "esperado": "TED FICTICIA 01"
+  },
+  {
+    "entrada": "straße ﬁm",
+    "esperado": "STRASSE FIM"
+  }
+]
