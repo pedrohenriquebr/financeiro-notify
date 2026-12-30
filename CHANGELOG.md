@@ -8,6 +8,12 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.10.1] - 2026-12-30
+
+### Removido
+
+- Bloqueio de captura de tela (`FLAG_SECURE`) removido a pedido; prints e gravação de tela voltam a funcionar
+
 ## [1.10.0] - 2026-12-28
 
 ### Adicionado

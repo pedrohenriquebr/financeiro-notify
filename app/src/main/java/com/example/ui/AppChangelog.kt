@@ -15,6 +15,13 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.10.1",
+      data = "2026-12-30",
+      itens = listOf(
+        "Bloqueio de captura de tela removido a pedido; prints e gravação de tela voltam a funcionar",
+      ),
+    ),
+    Release(
       versao = "1.10.0",
       data = "2026-12-28",
       itens = listOf(
