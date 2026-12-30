@@ -3,6 +3,7 @@ package com.example.data
 import com.example.domain.EscolhaCategoria
 import com.example.domain.OpcaoCategoria
 import com.example.domain.ResumoImportacao
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -20,6 +21,8 @@ class ConfigRepository(
   private val decisoesDao: DecisoesDao,
   private val decisoesRepository: DecisoesRepository,
   private val nowProvider: () -> Long = { System.currentTimeMillis() },
+  /** Chamado depois de cada configuração gravada. Falhar nele não desfaz nada. */
+  private val aoImportar: suspend () -> Unit = {},
 ) {
 
   /** Inclui as arquivadas, necessárias para exibir decisões antigas. */
@@ -147,5 +150,12 @@ class ConfigRepository(
       },
       lembreteAlmoco = nova.lembreteAlmoco,
     )
+    try {
+      aoImportar()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      // A configuração já está gravada.
+    }
   }
 }

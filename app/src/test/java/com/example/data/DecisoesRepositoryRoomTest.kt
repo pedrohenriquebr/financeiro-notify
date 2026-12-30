@@ -127,21 +127,6 @@ class DecisoesRepositoryRoomTest {
   }
 
   @Test
-  fun `vigentes antes do evento ignoram os posteriores mesmo com o relogio atrasado`() = runTest {
-    val a = registro("r-1", chave = "grupo-a")
-    val b = registro("r-2", chave = "grupo-b")
-    val primeiro = repository.registrarClassificacao(a, NaturezaMovimento.GASTO)
-    agoraMs -= 60_000L
-    val segundo = repository.registrarClassificacao(b, NaturezaMovimento.GASTO)
-    val correcao = repository.registrarClassificacao(b, NaturezaMovimento.RESERVA)
-
-    val (antes, agora) = repository.vigentesAntesEAgora(segundo)
-
-    assertEquals(mapOf(primeiro.grupoId to primeiro), antes)
-    assertEquals(mapOf(primeiro.grupoId to primeiro, correcao.grupoId to correcao), agora)
-  }
-
-  @Test
   fun `sequencia cresce entre grupos e o dispositivo permanece o mesmo`() = runTest {
     val eventos = listOf(
       repository.registrarClassificacao(registro("r-1", "grupo-a"), NaturezaMovimento.GASTO),

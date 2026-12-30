@@ -11,18 +11,27 @@ import com.example.data.AppDatabase
 import com.example.data.AppPreferencesStore
 import com.example.data.ConfigCategoriaEntity
 import com.example.data.ConfigEstadoEntity
+import com.example.data.ConfigMobileV1
 import com.example.data.ConfigRepository
+import com.example.data.ContaEstadoV1
 import com.example.data.DecisoesRepository
+import com.example.data.EstadoMobileV1
 import com.example.data.EstadoRepository
+import com.example.data.LimiteConfigV1
 import com.example.data.LimiteEntity
 import com.example.data.LimitesRepository
+import com.example.data.ResultadoImportacaoEstado
+import com.example.data.TransacaoEstadoV1
 import com.example.domain.DadosFicticios.registro
 import com.example.domain.NaturezaMovimento
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -57,6 +66,7 @@ class AvisosLimiteTest {
   private lateinit var decisoes: DecisoesRepository
   private lateinit var configRepository: ConfigRepository
   private lateinit var avisos: AvisosLimite
+  private var prefsExtras = 0
 
   /** O dia das capturas de DadosFicticios. */
   private val hoje = LocalDate.of(2030, 1, 15)
@@ -80,19 +90,37 @@ class AvisosLimiteTest {
     )
     decisoes = DecisoesRepository(db.decisoesDao(), prefs)
     configRepository = ConfigRepository(db.configDao(), db.decisoesDao(), decisoes)
-    avisos = AvisosLimite(
-      context = context,
-      dao = db.financeiroDao(),
-      alertasDao = db.alertasLimiteDao(),
-      decisoesRepository = decisoes,
-      configRepository = configRepository,
-      estadoRepository = EstadoRepository(db.estadoDao()),
-      limitesRepository = LimitesRepository(db.limitesDao()),
-      prefs = prefs,
-      agendarEntrega = { agendados += it },
-      relogio = { agora },
-    )
+    avisos = novosAvisos(prefs)
     avisos.criarCanal()
+    // Sem limites ainda: conclui a primeira avaliação, como num aparelho já em uso.
+    runBlocking { avisos.reavaliar() }
+  }
+
+  /** Nova instância sobre o mesmo banco: o processo reaberto. */
+  private fun novosAvisos(preferencias: AppPreferencesStore) = AvisosLimite(
+    context = context,
+    dao = db.financeiroDao(),
+    alertasDao = db.alertasLimiteDao(),
+    decisoesRepository = decisoes,
+    configRepository = configRepository,
+    estadoRepository = EstadoRepository(db.estadoDao()),
+    limitesRepository = LimitesRepository(db.limitesDao()),
+    prefs = preferencias,
+    agendarEntrega = { agendados += it },
+    relogio = { agora },
+  )
+
+  /** Preferências sem a marca da primeira avaliação: o aparelho que acabou de atualizar. */
+  private fun recemAtualizado(): AvisosLimite {
+    val nome = "atualizado_${prefsExtras++}.preferences_pb"
+    return novosAvisos(
+      AppPreferencesStore(
+        PreferenceDataStoreFactory.create(
+          scope = prefsScope,
+          produceFile = { File(tempDir, nome) },
+        )
+      )
+    )
   }
 
   @After
@@ -129,14 +157,12 @@ class AvisosLimiteTest {
   }
 
   @Test
-  fun `ignorar e corrigir sem aumentar o gasto nao alertam`() = runTest {
+  fun `ignorar nao avalia os limites`() = runTest {
     val compra = registro("a", valor = 12_000L)
     db.financeiroDao().inserirRegistro(compra)
     decisoes.registrarClassificacao(compra, NaturezaMovimento.GASTO)
-    // Criado depois do gasto: nada é retroativo.
     criarLimite()
 
-    avisos.aoDecidir(decisoes.registrarClassificacao(compra, NaturezaMovimento.GASTO))
     avisos.aoDecidir(decisoes.registrarIgnorado(compra))
 
     assertNull(alertaAtivo())
@@ -235,12 +261,201 @@ class AvisosLimiteTest {
   }
 
   @Test
+  fun `reabrir sem mudanca nao repete e cruzar novo limiar alerta`() = runTest {
+    criarLimite()
+    gastarSemAvisar("a", 8_000L)
+    avisos.reavaliar()
+    assertEquals("Almoço fora: 80% do limite da semana.", texto(alertaAtivo()!!))
+
+    manager.cancelAll()
+    novosAvisos(prefs).reavaliar()
+    assertNull(alertaAtivo())
+
+    gastarSemAvisar("b", 3_000L)
+    novosAvisos(prefs).reavaliar()
+    assertEquals("Almoço fora passou do limite da semana: R$ 110 de R$ 100.", texto(alertaAtivo()!!))
+  }
+
+  @Test
+  fun `periodo novo volta a alertar ao abrir`() = runTest {
+    criarLimite()
+    gastarSemAvisar("a", 8_000L)
+    avisos.reavaliar()
+    manager.cancelAll()
+
+    agora = instante(12, hoje.plusWeeks(1))
+    avisos.reavaliar()
+    assertNull(alertaAtivo())
+
+    gastarSemAvisar("b", 8_000L, data = hoje.plusWeeks(1))
+    avisos.reavaliar()
+    assertEquals("Almoço fora: 80% do limite da semana.", texto(alertaAtivo()!!))
+  }
+
+  @Test
+  fun `chamadas concorrentes geram um alerta`() = runTest {
+    criarLimite()
+    gastarSemAvisar("a", 8_000L)
+
+    listOf(async { avisos.reavaliar() }, async { avisos.reavaliar() }).awaitAll()
+
+    assertEquals(1, db.alertasLimiteDao().listar().size)
+  }
+
+  @Test
+  fun `primeira avaliacao apos a atualizacao mostra o estourado uma vez`() = runTest {
+    criarLimite()
+    gastarSemAvisar("a", 32_300L)
+    val atualizado = recemAtualizado()
+
+    atualizado.reavaliar()
+    assertEquals("Almoço fora passou do limite da semana: R$ 323 de R$ 100.", texto(alertaAtivo()!!))
+
+    manager.cancelAll()
+    atualizado.reavaliar()
+    assertNull(alertaAtivo())
+  }
+
+  @Test
+  fun `primeira avaliacao no silencio fica pendente e sai as 8h`() = runTest {
+    criarLimite()
+    gastarSemAvisar("a", 12_000L)
+    val atualizado = recemAtualizado()
+    agora = instante(23, hoje)
+
+    atualizado.reavaliar()
+
+    assertNull(alertaAtivo())
+    assertEquals(emptyList<AlertaLimiteEntity>(), db.alertasLimiteDao().listar())
+    assertEquals(listOf(Duration.ofHours(9).toMillis()), agendados)
+
+    agora = instante(8, hoje.plusDays(1))
+    assertTrue(atualizado.entregarAdiados())
+    assertEquals("Almoço fora passou do limite da semana: R$ 120 de R$ 100.", texto(alertaAtivo()!!))
+  }
+
+  @Test
+  fun `importar retrato que estoura alerta e reimportar nao repete`() = runTest {
+    criarLimite()
+    val estados = EstadoRepository(db.estadoDao(), aoImportar = avisos::reavaliar)
+
+    estados.importar(retrato(versao = 1L, centavos = 32_300L))
+    assertEquals("Almoço fora passou do limite da semana: R$ 323 de R$ 100.", texto(alertaAtivo()!!))
+
+    manager.cancelAll()
+    estados.importar(retrato(versao = 2L, centavos = 32_300L))
+    assertEquals(
+      ResultadoImportacaoEstado.Importado,
+      estados.importarAutomatico(retrato(versao = 3L, centavos = 32_300L)),
+    )
+    avisos.reavaliar()
+    assertNull(alertaAtivo())
+  }
+
+  @Test
+  fun `retrato que oficializa a compra ja confirmada nao conta em dobro`() = runTest {
+    criarLimite()
+    gastar("a", 8_000L)
+    manager.cancelAll()
+    val estados = EstadoRepository(db.estadoDao(), aoImportar = avisos::reavaliar)
+
+    estados.importar(retrato(versao = 1L, centavos = 8_000L))
+
+    assertNull(alertaAtivo())
+  }
+
+  @Test
+  fun `importar configuracao que reduz o limite alerta`() = runTest {
+    val configuracoes = ConfigRepository(
+      db.configDao(),
+      db.decisoesDao(),
+      decisoes,
+      aoImportar = avisos::reavaliar,
+    )
+    configuracoes.importar(configuracao(versao = 1L, limiteCentavos = 100_000L))
+    gastarSemAvisar("a", 12_000L)
+    avisos.reavaliar()
+    assertNull(alertaAtivo())
+
+    configuracoes.importar(configuracao(versao = 2L, limiteCentavos = 10_000L))
+
+    assertEquals("Almoço fora passou do limite da semana: R$ 120 de R$ 100.", texto(alertaAtivo()!!))
+  }
+
+  @Test
+  fun `falha ao avaliar nao desfaz a importacao`() = runTest {
+    val estados = EstadoRepository(db.estadoDao(), aoImportar = { error("falha ficticia") })
+
+    estados.importar(retrato(versao = 1L, centavos = 100L))
+
+    assertEquals(1L, estados.observarMeta().first()?.estadoVersao)
+  }
+
+  /** Uma saída oficial, sem categoria, no dia das capturas. */
+  private fun retrato(versao: Long, centavos: Long) = EstadoMobileV1(
+    schemaVersion = 1,
+    estadoVersao = versao,
+    geradoEm = "2030-01-15T12:00:00Z",
+    // Conta do mesmo banco das capturas, para o vínculo com a compra confirmada.
+    contas = listOf(
+      ContaEstadoV1(
+        id = "conta-ficticia",
+        apelido = "Conta ficticia",
+        banco = "Inter",
+        saldoCentavos = 0L,
+        conciliadoAte = null,
+      )
+    ),
+    transacoes = listOf(
+      TransacaoEstadoV1(
+        id = "tx-ficticia",
+        data = hoje.toString(),
+        valorCentavos = -centavos,
+        descricao = "LOJA FICTICIA",
+        contaId = "conta-ficticia",
+        transferencia = false,
+      )
+    ),
+  )
+
+  private fun configuracao(versao: Long, limiteCentavos: Long) = ConfigMobileV1(
+    schemaVersion = 1,
+    configVersao = versao,
+    geradoEm = "2030-01-01T00:00:00Z",
+    categorias = emptyList(),
+    orcamento = emptyList(),
+    metas = emptyList(),
+    limites = listOf(
+      LimiteConfigV1(
+        id = "semana",
+        nome = "Almoço fora",
+        periodo = "semanal",
+        valorCentavos = limiteCentavos,
+        categoriaIds = emptyList(),
+        alertas = true,
+        limiares = listOf(80, 100),
+        modoMeta = "nenhuma",
+        tetoMetaCentesimos = null,
+        pausado = false,
+      )
+    ),
+  )
+
+  @Test
   fun `toque no alerta leva a aba Limites`() {
     val intent = DestinoAviso.LIMITES.intent(context)
 
     assertEquals(DestinoAviso.LIMITES, DestinoAviso.de(intent))
     // Extras não diferenciam PendingIntents; a action precisa ser outra.
     assertFalse(intent.filterEquals(DestinoAviso(registroId = null).intent(context)))
+  }
+
+  /** Gasto confirmado sem passar pela classificação avisada, como o que chega por fora. */
+  private suspend fun gastarSemAvisar(id: String, valor: Long, data: LocalDate = hoje) {
+    val registro = registro(id, valor = valor)
+      .copy(quandoMs = instante(10, data).toInstant().toEpochMilli())
+    db.financeiroDao().inserirRegistro(registro)
+    decisoes.registrarClassificacao(registro, NaturezaMovimento.GASTO)
   }
 
   private suspend fun gastar(id: String, valor: Long) {

@@ -15,6 +15,14 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.11.2",
+      data = "2026-12-30",
+      itens = listOf(
+        "Alertas de limite agora também disparam ao importar dados e ao abrir o app, sem repetir avisos já dados no período",
+        "Logo após atualizar, os limites já estourados aparecem em um único aviso",
+      ),
+    ),
+    Release(
       versao = "1.11.1",
       data = "2026-12-30",
       itens = listOf(

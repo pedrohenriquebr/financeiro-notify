@@ -286,9 +286,9 @@ class MainActivity : ComponentActivity() {
     appViewModel.updatePermissionState(
       NotificationAccessHelper.isNotificationAccessGranted(this)
     )
-    // Só os adiados pelo silêncio que o WorkManager ainda não entregou; não avalia limites.
+    // Pega o que mudou fora do app e os adiados ainda não entregues; repetir não repete o aviso.
     lifecycleScope.launch {
-      runCatching { (application as FinanceiroApp).container.avisosLimite.entregarAdiados() }
+      runCatching { (application as FinanceiroApp).container.avisosLimite.reavaliar() }
     }
     lifecycleScope.launch {
       runCatching { (application as FinanceiroApp).container.avisoAlmoco.garantirAgendamento() }

@@ -104,12 +104,45 @@ class RegrasAlertaLimiteTest {
   }
 
   @Test
-  fun `limite criado ja acima do limiar so alerta no proximo gasto`() {
-    lancamentos += gasto(9_000L, hoje)
+  fun `79,9 por cento nao alerta e 80 alerta`() {
     limites = listOf(limite(PeriodoLimite.SEMANAL))
 
-    assertNull(entregar(instante(12)).aviso)
-    assertEquals(listOf(80), limiares(decidir(100L)))
+    assertNull(decidir(7_999L).aviso)
+    assertEquals(listOf(80), limiares(decidir(1L)))
+  }
+
+  @Test
+  fun `gasto que chegou sem decisao alerta na avaliacao e nao repete`() {
+    lancamentos += gasto(32_300L, hoje)
+    limites = listOf(limite(PeriodoLimite.SEMANAL))
+
+    val primeira = entregar(instante(12))
+
+    assertEquals(listOf(100), limiares(primeira))
+    assertEquals(listOf(80, 100), primeira.gravar.map { it.limiar })
+    assertNull(entregar(instante(13)).aviso)
+  }
+
+  @Test
+  fun `primeira avaliacao mostra so o estourado e marca o resto em silencio`() {
+    lancamentos += gasto(9_000L, hoje)
+    limites = listOf(
+      limite(PeriodoLimite.SEMANAL, "estourado", valor = 3_000L),
+      limite(PeriodoLimite.SEMANAL, "outro", valor = 4_000L),
+      limite(PeriodoLimite.SEMANAL, "perto"),
+    )
+
+    val decisao = RegrasAlertaLimite.avaliar(
+      atuais = progressos(instante(12)),
+      registrados = emptyList(),
+      agora = instante(12),
+      inicial = true,
+    )
+    aplicar(decisao)
+
+    assertEquals(listOf("estourado", "outro"), decisao.aviso?.itens?.map { it.limiteId })
+    assertEquals(false, decisao.gravar.single { it.limiteId == "perto" }.audivel)
+    assertNull(entregar(instante(13)).aviso)
   }
 
   // Meta do dia
@@ -146,9 +179,7 @@ class RegrasAlertaLimiteTest {
   }
 
   @Test
-  fun `compra de ontem nao alerta diario nem meta de hoje mas alerta semana e mes`() {
-    // O dia já está acima dos limiares, sem aviso: a compra de ontem não pode disparar isso.
-    lancamentos += gasto(9_000L, hoje)
+  fun `compra de ontem nao entra no diario nem na meta de hoje mas entra na semana e no mes`() {
     limites = listOf(
       limite(PeriodoLimite.DIARIO, "dia"),
       limite(PeriodoLimite.SEMANAL, "semana"),
@@ -337,14 +368,12 @@ class RegrasAlertaLimiteTest {
     agora: ZonedDateTime = instante(12),
     confirmado: Boolean = true,
   ): DecisaoAlertas {
-    val anteriores = progressos(agora)
     lancamentos += gasto(centavos, data).copy(confirmado = confirmado)
-    return RegrasAlertaLimite.avaliar(anteriores, progressos(agora), registrados, agora)
-      .also { aplicar(it) }
+    return entregar(agora)
   }
 
   private fun entregar(agora: ZonedDateTime): DecisaoAlertas =
-    RegrasAlertaLimite.entregarAdiados(progressos(agora), registrados, agora).also { aplicar(it) }
+    RegrasAlertaLimite.avaliar(progressos(agora), registrados, agora).also { aplicar(it) }
 
   /** O mesmo que AlertasLimiteDao.aplicar, sem a limpeza. */
   private fun aplicar(decisao: DecisaoAlertas) {

@@ -8,6 +8,13 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.11.2] - 2026-12-30
+
+### Corrigido
+
+- Alertas de limite agora também disparam ao importar dados e ao abrir o app, sem repetir avisos já dados no período. Antes, só a classificação avisava, e um estouro que chegava pelo extrato ou pela configuração passava sem aviso
+- Na primeira avaliação após a atualização, os limites já estourados aparecem em um único aviso; os que só passaram de um limiar menor são registrados sem aviso
+
 ## [1.11.1] - 2026-12-30
 
 ### Corrigido
