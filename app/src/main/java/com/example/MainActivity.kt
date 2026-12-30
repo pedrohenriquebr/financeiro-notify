@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
             configRepository = app.container.configRepository,
             estadoRepository = app.container.estadoRepository,
             limitesRepository = app.container.limitesRepository,
+            dividasRepository = app.container.dividasRepository,
           )
         )
         val regrasVm: RegrasViewModel = viewModel(
@@ -287,6 +288,9 @@ class MainActivity : ComponentActivity() {
       NotificationAccessHelper.isNotificationAccessGranted(this)
     )
     // Pega o que mudou fora do app e os adiados ainda não entregues; repetir não repete o aviso.
+    lifecycleScope.launch {
+      runCatching { (application as FinanceiroApp).container.dividasRepository.atualizar() }
+    }
     lifecycleScope.launch {
       runCatching { (application as FinanceiroApp).container.avisosLimite.reavaliar() }
     }
@@ -805,6 +809,8 @@ private fun FinanceiroRootScreen(
                       onConfigurarMeta = limitesViewModel::configurarMeta,
                       onCriarDoOrcamento = limitesViewModel::criarDoOrcamento,
                       somenteLimites = true,
+                      onAbaterDivida = limitesViewModel::abaterDivida,
+                      onZerarDivida = limitesViewModel::zerarDivida,
                     )
                   },
                   metas = {

@@ -21,7 +21,7 @@ import java.io.File
 import java.lang.reflect.Proxy
 
 /**
- * Migrações da v1 à v11 (dados FICTICIOS).
+ * Migrações da v1 à v12 (dados FICTICIOS).
  *
  * O banco v1 é montado em arquivo com o SQL do esquema exportado (schemas/.../1.json), lido do
  * disco porque testes unitários rodam com o módulo app como diretório de trabalho. Assim não é
@@ -405,6 +405,23 @@ class AppDatabaseMigrationTest {
       )
       estadoDao.trocarRetrato(meta, estadoDao.lerRetrato().contas, transacoes)
       assertEquals(transacoes, estadoDao.lerRetrato().transacoes)
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `migracao da v11 preserva o retrato e cria os periodos vazios`() = runTest {
+    criarBancoV10()
+    SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(AppDatabase.DB_NAME), null).use {
+      AppDatabase.MIGRATION_10_11.migrate(comoSupport(it))
+      it.version = 11
+    }
+
+    val db = AppDatabase.criar(context)
+    try {
+      assertEquals(listOf("tx-1"), db.estadoDao().lerRetrato().transacoes.map { it.id })
+      assertEquals(emptyList<PeriodoLimiteEntity>(), db.periodosLimiteDao().listar())
     } finally {
       db.close()
     }

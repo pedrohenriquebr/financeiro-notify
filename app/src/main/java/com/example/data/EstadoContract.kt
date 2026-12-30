@@ -3,6 +3,7 @@ package com.example.data
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
@@ -25,6 +26,8 @@ data class EstadoMobileV1(
   val eventosAplicados: List<String> = emptyList(),
   val eventosRejeitados: List<EventoNaoAplicadoV1> = emptyList(),
   val eventosPendentes: List<EventoNaoAplicadoV1> = emptyList(),
+  /** Bloco opcional, lido à parte por [PainelContract] para nunca recusar o retrato. */
+  val painel: JsonElement? = null,
 )
 
 /** Decisão rejeitada ou ainda pendente no desktop. */

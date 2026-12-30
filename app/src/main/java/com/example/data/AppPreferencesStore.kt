@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.Extrato
 import com.example.parser.MotivoDescarte
+import com.example.sync.FilaPainel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -152,6 +153,28 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
   suspend fun marcarAlertasLimiteIniciados() {
     dataStore.edit { prefs -> prefs[KEY_ALERTAS_LIMITE_INICIADOS] = true }
   }
+
+  /** Último painel válido, como veio do desktop; ver [PainelRepository]. */
+  val painelFlow: Flow<String?> = dataStore.data.map { it[KEY_PAINEL] }
+
+  suspend fun setPainel(bloco: String?) {
+    dataStore.edit { prefs ->
+      if (bloco != null) prefs[KEY_PAINEL] = bloco else prefs.remove(KEY_PAINEL)
+    }
+  }
+
+  suspend fun getFilaPainel(): FilaPainel = lerFilaPainel(dataStore.data.first())
+
+  /** Lê, altera e grava de forma atômica; devolve o que ficou gravado. */
+  suspend fun editarFilaPainel(alterar: (FilaPainel) -> FilaPainel): FilaPainel = lerFilaPainel(
+    dataStore.edit { prefs ->
+      prefs[KEY_PAINEL_FILA] = json.encodeToString(alterar(lerFilaPainel(prefs)))
+    }
+  )
+
+  private fun lerFilaPainel(prefs: Preferences): FilaPainel = prefs[KEY_PAINEL_FILA]
+    ?.let { runCatching { json.decodeFromString<FilaPainel>(it) }.getOrNull() }
+    ?: FilaPainel()
 
   val monitoredAppsFlow: Flow<List<MonitoredApp>> =
     dataStore.data.map { prefs -> decodeApps(prefs[KEY_MONITORED_APPS]) }
@@ -356,6 +379,8 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     private val KEY_DRIVE_RECONNECT_REQUIRED = booleanPreferencesKey("drive_reconnect_required")
     private val KEY_LAST_SYNC_SUCCESS_AT = longPreferencesKey("last_sync_success_at_ms")
     private val KEY_LAST_SYNC_ERROR = stringPreferencesKey("last_sync_error")
+    private val KEY_PAINEL = stringPreferencesKey("painel_ultimo")
+    private val KEY_PAINEL_FILA = stringPreferencesKey("painel_fila")
     private val KEY_EVENTOS_RESERVA = stringPreferencesKey("eventos_reserva_envio_json")
     private val KEY_EVENTOS_ULTIMO_ENVIO = longPreferencesKey("eventos_ultimo_envio_ms")
     private val KEY_EVENTOS_ULTIMO_ERRO = stringPreferencesKey("eventos_ultimo_erro")

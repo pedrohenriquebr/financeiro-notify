@@ -8,6 +8,16 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.12.0] - 2026-12-30
+
+### Adicionado
+
+- Dívida de períodos anteriores nos limites: quando um período (dia, semana ou mês) fecha acima do limite, o excesso fica registrado e aparece no card do limite, em Plano, e no card de limites da Principal. O período novo começa zerado, sem desconto. Em Plano dá para abater parte ou zerar a dívida; é só um registro e não movimenta dinheiro. O acompanhamento começa no período em curso na atualização
+
+### Alterado
+
+- Preparação interna para próximas versões, sem efeito nas telas. Os lotes enviados ao Drive passam a informar ao desktop o formato de dados que o app sabe ler (`capacidades`)
+
 ## [1.11.2] - 2026-12-30
 
 ### Corrigido

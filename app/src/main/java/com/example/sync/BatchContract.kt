@@ -1,5 +1,6 @@
 package com.example.sync
 
+import com.example.data.PainelContract
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -15,6 +16,8 @@ data class LoteNotificacoesV1(
   val loteId: String,
   val geradoEm: String,
   val registros: List<RegistroLoteV1>,
+  /** O que este app sabe ler; o desktop só envia o bloco painel a quem declara. */
+  val capacidades: List<String> = listOf(PainelContract.CAPACIDADE),
 ) {
   companion object {
     const val SCHEMA_VERSION = 1

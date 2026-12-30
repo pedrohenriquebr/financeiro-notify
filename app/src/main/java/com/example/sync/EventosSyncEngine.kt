@@ -25,6 +25,8 @@ class EventosSyncEngine(
   private val nowProvider: () -> Long = { System.currentTimeMillis() },
   /** null = cifra desligada. Lança [CifraRecusadaException] se ligada e sem poder cifrar. */
   private val cifrador: suspend () -> ((ByteArray) -> ByteArray)? = { null },
+  /** Decisões do painel, enviadas depois dos eventos. Fila vazia não muda nada. */
+  private val outboxPainel: DecisaoOutbox? = null,
 ) {
 
   private val mutex = Mutex()
@@ -43,7 +45,9 @@ class EventosSyncEngine(
   private class Envio(val eventos: List<EventoDecisaoEntity>, val driveFileId: String?)
 
   private suspend fun enviarComTrava(): SyncRunResult {
-    var envio = proximoEnvio() ?: return SyncRunResult.Success(batchesSent = 0, recordsSent = 0)
+    var envio = proximoEnvio()
+    var painel = outboxPainel?.proximoEnvio()
+    if (envio == null && painel == null) return SyncRunResult.Success(batchesSent = 0, recordsSent = 0)
 
     val sessao = when (val t = tokenProvider.getAccessTokenSilently()) {
       is SilentTokenResult.Token -> Sessao(t.accessToken)
@@ -61,12 +65,19 @@ class EventosSyncEngine(
 
     var arquivos = 0
     var eventos = 0
-    while (true) {
+    while (envio != null) {
       val falha = enviarArquivo(envio, pasta.id, sessao)
       if (falha != null) return falha
       arquivos++
       eventos += envio.eventos.size
-      envio = proximoEnvio() ?: break
+      envio = proximoEnvio()
+    }
+    while (painel != null) {
+      val falha = enviarPainel(painel, pasta.id, sessao)
+      if (falha != null) return falha
+      arquivos++
+      eventos += painel.itens.size
+      painel = outboxPainel?.proximoEnvio()
     }
     return SyncRunResult.Success(batchesSent = arquivos, recordsSent = eventos)
   }
@@ -90,9 +101,52 @@ class EventosSyncEngine(
   private suspend fun enviarArquivo(envio: Envio, pastaId: String, sessao: Sessao): SyncRunResult? {
     val eventoIds = envio.eventos.map { it.eventoId }
     val arquivo = EventosContract.montar(envio.eventos)
+    val falha = subir(
+      nomeArquivo = EventosContract.nomeArquivo(arquivo.arquivoId),
+      claro = EventosContract.serializar(arquivo),
+      idReservado = envio.driveFileId,
+      reservar = { prefs.setReservaEventos(ReservaEnvioEventos(eventoIds, it)) },
+      pastaId = pastaId,
+      sessao = sessao,
+    )
+    if (falha != null) return falha
+
+    val enviadoEmMs = nowProvider()
+    dao.marcarEnviados(eventoIds, enviadoEmMs)
+    prefs.setEventosEnviados(enviadoEmMs)
+    return null
+  }
+
+  private suspend fun enviarPainel(envio: FilaPainel, pastaId: String, sessao: Sessao): SyncRunResult? {
+    val outbox = checkNotNull(outboxPainel)
+    val ids = envio.itens.map { it.id }
+    val arquivo = DecisaoOutbox.montar(envio.itens, prefs.obterOuCriarDispositivoId())
+    val falha = subir(
+      nomeArquivo = EventosContract.nomeArquivo(arquivo.arquivoId),
+      claro = DecisaoOutbox.serializar(arquivo),
+      idReservado = envio.driveFileId,
+      reservar = { outbox.reservar(ids, it) },
+      pastaId = pastaId,
+      sessao = sessao,
+    )
+    if (falha != null) return falha
+
+    outbox.confirmar(ids)
+    prefs.setEventosEnviados(nowProvider())
+    return null
+  }
+
+  /** Cifra, reserva o ID e envia; [reservar] persiste o ID para a retomada. */
+  private suspend fun subir(
+    nomeArquivo: String,
+    claro: String,
+    idReservado: String?,
+    reservar: suspend (driveFileId: String?) -> Unit,
+    pastaId: String,
+    sessao: Sessao,
+  ): SyncRunResult? {
     // Cifra antes de reservar: se falhar, nada sai e os eventos continuam pendentes.
     val conteudo = try {
-      val claro = EventosContract.serializar(arquivo)
       val cifrar = cifrador()
       if (cifrar == null) claro else cifrar(claro.toByteArray()).decodeToString()
     } catch (e: CifraRecusadaException) {
@@ -101,19 +155,19 @@ class EventosSyncEngine(
       return SyncRunResult.Failed(msg)
     }
 
-    val driveFileId = envio.driveFileId
+    val driveFileId = idReservado
       ?: when (val r = comRenovacao(sessao) { driveApi.generateFileId(it) }) {
         is DriveApiResult.Success -> r.value
         else -> return registrarFalha(r)
       }
-    prefs.setReservaEventos(ReservaEnvioEventos(eventoIds, driveFileId))
+    reservar(driveFileId)
 
     val upload = comRenovacao(sessao) { token ->
       driveApi.uploadBatchMultipart(
         accessToken = token,
         fileId = driveFileId,
         folderId = pastaId,
-        fileName = EventosContract.nomeArquivo(arquivo.arquivoId),
+        fileName = nomeArquivo,
         jsonPayloadUtf8 = conteudo,
       )
     }
@@ -124,16 +178,12 @@ class EventosSyncEngine(
       if (existe !is DriveApiResult.Success) return registrarFalha(existe)
       if (!existe.value) {
         // Arquivo na lixeira ou excluído: a próxima tentativa usa o mesmo conteúdo e outro ID.
-        prefs.setReservaEventos(ReservaEnvioEventos(eventoIds, driveFileId = null))
+        reservar(null)
         return registrarFalha(upload)
       }
     } else if (upload !is DriveApiResult.Success) {
       return registrarFalha(upload)
     }
-
-    val enviadoEmMs = nowProvider()
-    dao.marcarEnviados(eventoIds, enviadoEmMs)
-    prefs.setEventosEnviados(enviadoEmMs)
     return null
   }
 

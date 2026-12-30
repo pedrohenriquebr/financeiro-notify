@@ -15,6 +15,14 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.12.0",
+      data = "2026-12-30",
+      itens = listOf(
+        "O que passar do limite em um período fica registrado como dívida, sem descontar do " +
+          "período novo; dá para abater ou zerar em Plano",
+      ),
+    ),
+    Release(
       versao = "1.11.2",
       data = "2026-12-30",
       itens = listOf(
