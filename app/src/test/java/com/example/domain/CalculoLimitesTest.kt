@@ -3,6 +3,7 @@ package com.example.domain
 import com.example.data.ConfigCategoriaEntity
 import com.example.data.ConfigMetaEntity
 import com.example.data.ConfigOrcamentoEntity
+import com.example.data.EstadoTransacaoEntity
 import com.example.data.EventoDecisaoEntity
 import com.example.data.NotificationRecordEntity
 import com.example.domain.DadosFicticios.classificado
@@ -161,15 +162,24 @@ class CalculoLimitesTest {
   }
 
   @Test
-  fun `gasto vinculado ao extrato continua confirmado e nao muda a meta`() {
+  fun `gasto vinculado ao extrato continua confirmado pelo oficial e nao muda a meta`() {
     val compra = registro("compra", quandoMs = em(LocalDate.of(2030, 4, 5)), valor = 70_000L)
     val decisoes = listOf(gasto(compra, "cafe"))
     val limite = diaADia.copy(categorias = listOf(CategoriaLimite("cafe", "Café")))
 
     val antes = progresso(limite, listOf(compra), decisoes, hoje = dia11)
-    val depois =
-      progresso(limite, listOf(compra), decisoes, vinculados = grupos(compra), hoje = dia11)
+    val depois = progresso(
+      limite,
+      listOf(compra),
+      decisoes,
+      vinculados = grupos(compra),
+      hoje = dia11,
+      oficiais = listOf(
+        oficial("tx-compra", data = LocalDate.of(2030, 4, 5), valor = -70_000L, categoriaId = "cafe"),
+      ),
+    )
 
+    // Uma vez só: a prévia vinculada sai e quem conta é a transação oficial.
     assertEquals(70_000L, depois.confirmadoCentavos)
     assertEquals(0L, depois.aRevisarCentavos)
     assertEquals(MetaDoDia.Valor(5_500L), depois.metaDoDia)
@@ -177,7 +187,7 @@ class CalculoLimitesTest {
   }
 
   @Test
-  fun `vinculado sem decisao de gasto fica fora do confirmado e do a revisar`() {
+  fun `vinculado sem decisao de gasto conta pelo oficial e nao fica a revisar`() {
     val pendente = registro("pendente", quandoMs = em(hoje))
     val transferencia = registro("transferencia", quandoMs = em(hoje))
     val descartado = registro("descartado", quandoMs = em(hoje))
@@ -190,14 +200,20 @@ class CalculoLimitesTest {
         ignorado(descartado),
       ),
       vinculados = grupos(pendente, transferencia, descartado),
+      oficiais = listOf(
+        oficial("tx-pendente", categoriaId = "cafe"),
+        oficial("tx-transferencia", transferencia = true),
+        oficial("tx-descartado", categoriaId = "cafe"),
+      ),
     )
 
-    assertEquals(0L, progresso.confirmadoCentavos)
+    // As duas oficiais de despesa contam; a transferência oficial, não.
+    assertEquals(2_000L, progresso.confirmadoCentavos)
     assertEquals(0L, progresso.aRevisarCentavos)
   }
 
   @Test
-  fun `estorno vinculado classificado como gasto abate`() {
+  fun `estorno vinculado abate pelo oficial`() {
     val compra = registro("compra", quandoMs = em(hoje), valor = 5_000L)
     val estorno =
       registro("estorno", quandoMs = em(hoje), valor = 2_000L, sinal = 1, tipo = "estorno")
@@ -205,8 +221,12 @@ class CalculoLimitesTest {
     val progresso = progresso(
       limite(),
       listOf(compra, estorno),
-      listOf(gasto(compra), gasto(estorno)),
+      listOf(gasto(compra, "cafe"), gasto(estorno, "cafe")),
       vinculados = grupos(compra, estorno),
+      oficiais = listOf(
+        oficial("tx-compra", valor = -5_000L, categoriaId = "cafe"),
+        oficial("tx-estorno", valor = 2_000L, categoriaId = "cafe"),
+      ),
     )
 
     assertEquals(3_000L, progresso.confirmadoCentavos)
@@ -214,7 +234,7 @@ class CalculoLimitesTest {
   }
 
   @Test
-  fun `vinculado com outro motivo fora da soma nao conta`() {
+  fun `vinculado com outro motivo fora da soma conta so pelo oficial`() {
     val duvidoso = registro("duvidoso", quandoMs = em(hoje), revisar = true)
     val primeiro = registro("a", chave = "mesma", quandoMs = em(hoje))
     val repetido = registro("b", chave = "mesma", quandoMs = em(hoje) + 60_000L)
@@ -224,11 +244,127 @@ class CalculoLimitesTest {
       listOf(duvidoso, primeiro, repetido),
       listOf(gasto(duvidoso), gasto(primeiro)),
       vinculados = grupos(duvidoso, primeiro),
+      oficiais = listOf(oficial("tx-duvidoso"), oficial("tx-compra")),
     )
 
-    // Só o primeiro aviso da compra repetida.
-    assertEquals(1_000L, progresso.confirmadoCentavos)
+    // As duas oficiais, uma vez cada; o aviso repetido não duplica a compra.
+    assertEquals(2_000L, progresso.confirmadoCentavos)
     assertEquals(0L, progresso.aRevisarCentavos)
+  }
+
+  // Transações oficiais
+
+  @Test
+  fun `oficial sozinha move a barra nos tres periodos e atinge o limiar`() {
+    val oficiais = listOf(oficial("tx", valor = -8_000L, categoriaId = "padaria"))
+
+    for (periodo in PeriodoLimite.entries) {
+      val progresso = progresso(
+        limite(periodo, valor = 10_000L, categorias = listOf("alim")),
+        emptyList(),
+        emptyList(),
+        oficiais = oficiais,
+      )
+
+      // Padaria está abaixo de Alimentação: o grupo do limite cobre a oficial.
+      assertEquals(periodo.name, 8_000L, progresso.confirmadoCentavos)
+      assertEquals(periodo.name, 80, progresso.percentual)
+      assertEquals(periodo.name, listOf(80), progresso.limiaresAtingidos)
+      assertEquals(periodo.name, 8_000L, progresso.confirmadoHojeCentavos)
+    }
+  }
+
+  @Test
+  fun `previa vinculada e oficial contam uma vez e vale a categoria do oficial`() {
+    val compra = registro("compra", quandoMs = em(hoje))
+    val registros = listOf(compra)
+    val decisoes = listOf(gasto(compra, "cafe"))
+    val vinculados = grupos(compra)
+    val oficiais = listOf(oficial("tx", categoriaId = "transporte"))
+
+    assertEquals(
+      0L,
+      progresso(limite(categorias = listOf("cafe")), registros, decisoes, vinculados, oficiais = oficiais)
+        .confirmadoCentavos,
+    )
+    assertEquals(
+      1_000L,
+      progresso(
+        limite(categorias = listOf("transporte")),
+        registros,
+        decisoes,
+        vinculados,
+        oficiais = oficiais,
+      ).confirmadoCentavos,
+    )
+    assertEquals(
+      1_000L,
+      progresso(limite(), registros, decisoes, vinculados, oficiais = oficiais).confirmadoCentavos,
+    )
+  }
+
+  @Test
+  fun `previa nao vinculada conta junto da oficial`() {
+    val compra = registro("compra", quandoMs = em(hoje))
+
+    val progresso = progresso(
+      limite(categorias = listOf("cafe")),
+      listOf(compra),
+      listOf(gasto(compra, "cafe")),
+      oficiais = listOf(oficial("tx-outra", valor = -2_500L, categoriaId = "cafe")),
+    )
+
+    assertEquals(3_500L, progresso.confirmadoCentavos)
+  }
+
+  @Test
+  fun `oficial fora da janela ou da categoria nao conta`() {
+    val oficiais = listOf(
+      oficial("tx-mes-passado", data = LocalDate.of(2029, 12, 31), valor = -9_000L, categoriaId = "cafe"),
+      oficial("tx-ontem", data = hoje.minusDays(1), valor = -9_000L, categoriaId = "cafe"),
+      oficial("tx-outra-categoria", valor = -9_000L, categoriaId = "transporte"),
+      oficial("tx-hoje", categoriaId = "cafe"),
+    )
+
+    // Mensal de café: ontem ainda é janeiro e conta; dezembro e transporte, não.
+    assertEquals(
+      10_000L,
+      progresso(limite(categorias = listOf("cafe")), emptyList(), emptyList(), oficiais = oficiais)
+        .confirmadoCentavos,
+    )
+    // Diário de café: só a de hoje.
+    assertEquals(
+      1_000L,
+      progresso(
+        limite(PeriodoLimite.DIARIO, categorias = listOf("cafe")),
+        emptyList(),
+        emptyList(),
+        oficiais = oficiais,
+      ).confirmadoCentavos,
+    )
+  }
+
+  @Test
+  fun `oficial receita transferencia e entrada sem categoria nao contam`() {
+    val oficiais = listOf(
+      oficial("tx-salario", valor = 500_000L, categoriaId = "salario"),
+      oficial("tx-transferencia", valor = -3_000L, transferencia = true),
+      oficial("tx-entrada", valor = 2_000L),
+      oficial("tx-sem-categoria", valor = -700L),
+      oficial("tx-compra", valor = -4_000L, categoriaId = "cafe"),
+      oficial("tx-estorno", valor = 500L, categoriaId = "cafe"),
+    )
+
+    // Saída sem categoria conta no limite sem filtro; estorno em despesa abate.
+    assertEquals(
+      4_200L,
+      progresso(limite(), emptyList(), emptyList(), oficiais = oficiais).confirmadoCentavos,
+    )
+    assertEquals(
+      3_500L,
+      progresso(limite(categorias = listOf("cafe")), emptyList(), emptyList(), oficiais = oficiais)
+        .confirmadoCentavos,
+    )
   }
 
   // Pendentes
@@ -576,7 +712,15 @@ class CalculoLimitesTest {
     registros: List<NotificationRecordEntity>,
     decisoes: List<EventoDecisaoEntity>,
     vinculados: Set<String> = emptySet(),
-  ) = CalculoLimites.lancamentos(registros, DecisoesVigentes.derivar(decisoes), vinculados, zona)
+    oficiais: List<EstadoTransacaoEntity> = emptyList(),
+  ) = CalculoLimites.lancamentos(
+    registros = registros,
+    decisoes = DecisoesVigentes.derivar(decisoes),
+    vinculados = vinculados,
+    oficiais = oficiais,
+    categorias = categorias,
+    zoneId = zona,
+  )
 
   private fun progresso(
     limite: Limite,
@@ -584,7 +728,30 @@ class CalculoLimitesTest {
     decisoes: List<EventoDecisaoEntity>,
     vinculados: Set<String> = emptySet(),
     hoje: LocalDate = this.hoje,
-  ) = CalculoLimites.progresso(limite, lancamentos(registros, decisoes, vinculados), categorias, hoje)
+    oficiais: List<EstadoTransacaoEntity> = emptyList(),
+  ) = CalculoLimites.progresso(
+    limite,
+    lancamentos(registros, decisoes, vinculados, oficiais),
+    categorias,
+    hoje,
+  )
+
+  /** Transação oficial fictícia; [valor] com sinal, negativo = saída. */
+  private fun oficial(
+    id: String,
+    data: LocalDate = hoje,
+    valor: Long = -1_000L,
+    categoriaId: String? = null,
+    transferencia: Boolean = false,
+  ) = EstadoTransacaoEntity(
+    id = id,
+    data = data.toString(),
+    valorCentavos = valor,
+    descricao = "Lançamento fictício $id",
+    categoriaId = categoriaId,
+    contaId = null,
+    transferencia = transferencia,
+  )
 
   private fun painel(limites: List<Limite>, lancamentos: List<LancamentoGasto>) =
     CalculoLimites.painel(limites, lancamentos, categorias, emptyList(), emptyList(), hoje)

@@ -139,10 +139,17 @@ class AvisosLimite(
     agora: ZonedDateTime,
   ): List<ProgressoLimite> {
     val registros = dao.observarPorPeriodo(inicioMs = 0L, fimMs = Long.MAX_VALUE).first()
-    val vinculados =
-      VinculoOficial.gruposVinculados(registros, estadoRepository.observarRetrato().first())
-    val lancamentos = CalculoLimites.lancamentos(registros, decisoes, vinculados, agora.zone)
+    val retrato = estadoRepository.observarRetrato().first()
+    val vinculados = VinculoOficial.gruposVinculados(registros, retrato)
     val categorias = configRepository.observarCategorias().first()
+    val lancamentos = CalculoLimites.lancamentos(
+      registros = registros,
+      decisoes = decisoes,
+      vinculados = vinculados,
+      oficiais = retrato.transacoes,
+      categorias = categorias,
+      zoneId = agora.zone,
+    )
     return limitesRepository.observarLimites().first()
       .map { CalculoLimites.progresso(it, lancamentos, categorias, agora.toLocalDate()) }
   }

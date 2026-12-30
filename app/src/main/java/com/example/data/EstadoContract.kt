@@ -53,6 +53,11 @@ data class TransacaoEstadoV1(
   val categoriaId: String? = null,
   val contaId: String? = null,
   val transferencia: Boolean,
+  /**
+   * Código de origem (Origin) da transação no desktop; 4 = prévia legada em quarentena.
+   * Ausente (null) em retratos anteriores ao campo: vale o comportamento de sempre.
+   */
+  val origem: Int? = null,
 )
 
 /** Arquivo recusado. A mensagem é exibida ao usuário; nada foi alterado. */

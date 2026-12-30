@@ -85,7 +85,7 @@ private fun Cabecalho(showSensitive: Boolean, onToggleSensitive: () -> Unit) {
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
       )
-      TextoSecundario("Prévia: gastos confirmados no celular")
+      TextoSecundario("Oficial + confirmado no celular")
     }
     SensitiveToggleButton(
       showSensitive = showSensitive,

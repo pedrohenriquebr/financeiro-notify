@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     LembreteAlmocoEntity::class,
     EstadoEventoEntity::class,
   ],
-  version = 10,
+  version = 11,
   exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -341,6 +341,17 @@ abstract class AppDatabase : RoomDatabase() {
       }
     }
 
+    /**
+     * v10 -> v11: só adiciona a origem da transação do retrato; as existentes ficam sem ela
+     * (null), como num retrato anterior ao campo. O SQL precisa corresponder a
+     * [EstadoTransacaoEntity.origem].
+     */
+    val MIGRATION_10_11 = object : Migration(10, 11) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `estado_transacoes` ADD COLUMN `origem` INTEGER")
+      }
+    }
+
     fun criar(context: Context): AppDatabase {
       return Room.databaseBuilder(
         context.applicationContext,
@@ -357,6 +368,7 @@ abstract class AppDatabase : RoomDatabase() {
           MIGRATION_7_8,
           MIGRATION_8_9,
           MIGRATION_9_10,
+          MIGRATION_10_11,
         )
         .build()
     }

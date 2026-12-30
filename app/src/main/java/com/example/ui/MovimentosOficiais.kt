@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.size
 import com.example.domain.TransacaoOficial
@@ -150,9 +151,17 @@ internal fun TransacaoOficialCard(item: TransacaoOficial, showSensitive: Boolean
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       RotuloDeFonte(
-        texto = "Oficial",
-        icone = Icons.Rounded.AccountBalance,
-        cor = MaterialTheme.colorScheme.primary,
+        texto = item.rotuloFonte,
+        icone = if (item.emQuarentena) {
+          Icons.Rounded.WarningAmber
+        } else {
+          Icons.Rounded.AccountBalance
+        },
+        cor = if (item.emQuarentena) {
+          MaterialTheme.colorScheme.error
+        } else {
+          MaterialTheme.colorScheme.primary
+        },
       )
       Row(
         modifier = Modifier.fillMaxWidth(),

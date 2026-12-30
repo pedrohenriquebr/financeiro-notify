@@ -52,6 +52,22 @@ class ResumoOficialTest {
   }
 
   @Test
+  fun `rotulo de fonte marca so a previa em quarentena`() {
+    val resumo = calcular(
+      transacao("quarentena", -1L, origem = 4),
+      transacao("sem-origem", -1L),
+      transacao("outra-origem", -1L, origem = 1),
+      transacao("origem-zero", -1L, origem = 0),
+    )
+
+    assertEquals(
+      listOf("Prévia em quarentena", "Oficial", "Oficial", "Oficial"),
+      resumo.transacoes.map { it.rotuloFonte },
+    )
+    assertEquals(listOf(true, false, false, false), resumo.transacoes.map { it.emQuarentena })
+  }
+
+  @Test
   fun `mes vazio soma zero`() {
     val resumo = calcular()
 
@@ -76,6 +92,7 @@ class ResumoOficialTest {
     categoriaId: String? = null,
     contaId: String? = null,
     transferencia: Boolean = false,
+    origem: Int? = null,
   ) = EstadoTransacaoEntity(
     id = id,
     data = "2026-12-20",
@@ -84,5 +101,6 @@ class ResumoOficialTest {
     categoriaId = categoriaId,
     contaId = contaId,
     transferencia = transferencia,
+    origem = origem,
   )
 }
