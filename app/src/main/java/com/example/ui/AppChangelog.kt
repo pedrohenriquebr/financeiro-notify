@@ -18,6 +18,12 @@ object AppChangelog {
       versao = "1.11.0",
       data = "2026-12-30",
       itens = listOf(
+        "Novo visual em claro e escuro e novo ícone",
+        "Principal vira painel financeiro: saldo, mês oficial, prévia, pendências e limites",
+        "Novas telas: Contas, Análise, Decisões no desktop e Plano (Mês, Limites, Metas)",
+        "Ajustes organizado em seções, com atalhos e avisos do que precisa de atenção",
+        "Busca e filtros em Movimentos; Revisar e Detalhe com as ações sempre à mão",
+        "Um só botão para mostrar ou ocultar valores, na barra superior",
         "Extrato PDF do Itaú (conta corrente) em Ajustes: confere os saldos no celular, mostra uma prévia e envia os lançamentos cifrados; exige a cifra do canal",
         "Ainda não validado com um PDF real; \"enviado\" não significa importado, o que depende de um desktop compatível",
       ),
