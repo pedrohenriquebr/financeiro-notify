@@ -21,7 +21,7 @@ import java.io.File
 import java.lang.reflect.Proxy
 
 /**
- * Migrações da v1 à v10 (dados FICTICIOS).
+ * Migrações da v1 à v11 (dados FICTICIOS).
  *
  * O banco v1 é montado em arquivo com o SQL do esquema exportado (schemas/.../1.json), lido do
  * disco porque testes unitários rodam com o módulo app como diretório de trabalho. Assim não é
@@ -376,6 +376,54 @@ class AppDatabaseMigrationTest {
       )
       estadoDao.inserirEventos(eventos)
       assertEquals(eventos, estadoDao.observarEventos().first())
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `migracao da v10 preserva o retrato e a origem nasce nula`() = runTest {
+    criarBancoV10()
+
+    val db = AppDatabase.criar(context)
+    try {
+      val estadoDao = db.estadoDao()
+      assertEquals(listOf("conta-1"), estadoDao.lerRetrato().contas.map { it.id })
+      assertEquals(listOf(null), estadoDao.lerRetrato().transacoes.map { it.origem })
+
+      // E a coluna nova grava e lê a origem, inclusive a de quarentena.
+      val meta = EstadoMetaEntity(
+        estadoVersao = 1L,
+        geradoEm = "2030-01-15T13:00:00Z",
+        conciliadoAte = null,
+        importadoEmMs = 1_894_702_100_000L,
+      )
+      val transacoes = listOf(
+        EstadoTransacaoEntity(
+          "tx-quarentena", "2030-01-14", -100L, "Exemplo", "c-1", "conta-1", false, origem = 4,
+        ),
+      )
+      estadoDao.trocarRetrato(meta, estadoDao.lerRetrato().contas, transacoes)
+      assertEquals(transacoes, estadoDao.lerRetrato().transacoes)
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Banco v9 com a migração 9 -> 10 do app aplicada e uma transação do retrato gravada. */
+  private fun criarBancoV10() {
+    criarBancoV9()
+    val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(AppDatabase.DB_NAME), null)
+    try {
+      AppDatabase.MIGRATION_9_10.migrate(comoSupport(db))
+      db.execSQL(
+        """
+        INSERT INTO estado_transacoes (id, data, valorCentavos, descricao, categoriaId, contaId,
+          transferencia)
+        VALUES ('tx-1', '2030-01-14', -100, 'Exemplo', 'c-1', 'conta-1', 0)
+        """.trimIndent()
+      )
+      db.version = 10
     } finally {
       db.close()
     }

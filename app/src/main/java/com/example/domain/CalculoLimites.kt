@@ -3,13 +3,17 @@ package com.example.domain
 import com.example.data.ConfigCategoriaEntity
 import com.example.data.ConfigMetaEntity
 import com.example.data.ConfigOrcamentoEntity
+import com.example.data.EstadoTransacaoEntity
 import com.example.data.EventoDecisaoEntity
 import com.example.data.NotificationRecordEntity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Gasto capturado, na data da compra (não na da categorização). */
+/**
+ * Gasto na data da compra ou do lançamento oficial (não na da categorização). Confirmado é a
+ * transação oficial do retrato ou a prévia confirmada no celular que ainda não está no extrato.
+ */
 data class LancamentoGasto(
   val data: LocalDate,
   /** Negativo quando é estorno. */
@@ -72,8 +76,8 @@ data class OrcamentoRegistrado(
   val item: ConfigOrcamentoEntity,
   val categoriaNome: String,
   /**
-   * Gasto confirmado no celular em toda a categoria (e nas de baixo dela). É prévia: não é o
-   * realizado oficial.
+   * Gasto confirmado em toda a categoria (e nas de baixo dela): oficial do mês mais prévia
+   * confirmada no celular que ainda não está no extrato, sem contar duas vezes.
    */
   val registradoCentavos: Long,
   /** Outro item do mês usa a mesma categoria, e os dois mostram o mesmo registrado. */
@@ -135,23 +139,30 @@ object CalculoLimites {
     setOf(MotivoForaDaSoma.MARCADA_PARA_REVISAO, MotivoForaDaSoma.NAO_EFETIVADA)
 
   /**
-   * Gastos confirmados e saídas a revisar, pelas regras de [ResumoMovimentos]:
+   * Gastos confirmados e saídas a revisar. Confirmado soma duas fontes, sem contar duas vezes:
    *
-   * - confirmado: entra na soma da prévia e tem decisão vigente de gasto; o estorno abate;
-   * - já no extrato: com decisão vigente de gasto, continua confirmado. As transações oficiais nunca
-   *   somam nos limites, então não há contagem dupla, e importar o extrato não faz o gasto cair nem
-   *   a meta subir. Sem essa decisão, fica fora dos dois;
+   * - oficial: transação do retrato do desktop ([oficiais]) que é gasto, pelas regras de
+   *   [AnaliseOficial]: transferência e receita ficam fora; sem categoria conhecida, só saídas
+   *   contam; estorno em categoria de despesa abate. Conta mesmo sem captura nem decisão no
+   *   celular, na data e na categoria do lançamento oficial;
+   * - prévia: captura que entra na soma de [ResumoMovimentos] e tem decisão vigente de gasto; o
+   *   estorno abate. Captura já vinculada ao extrato ([vinculados]) não entra: quem conta é a
+   *   transação oficial dela, então importar o extrato não duplica nem faz o gasto cair. Se a
+   *   oficial vinculada é transferência ou receita, o gasto sai dos limites, como no desktop;
    * - a revisar: saída em BRL ainda sem decisão, ou com dúvida do próprio aviso (mesmo que já
    *   classificada como gasto). Entradas, estornos e aplicações sem decisão não aparecem, pois não
    *   dá para supor que sejam gasto;
    * - repetidos, ignorados, negados e agendados ficam fora dos dois.
    *
-   * [registros] deve trazer todas as capturas, como em Revisar.
+   * [registros] deve trazer todas as capturas, como em Revisar, e [vinculados] e [oficiais] devem
+   * vir do mesmo retrato.
    */
   fun lancamentos(
     registros: List<NotificationRecordEntity>,
     decisoes: Map<String, EventoDecisaoEntity>,
     vinculados: Set<String>,
+    oficiais: List<EstadoTransacaoEntity>,
+    categorias: List<ConfigCategoriaEntity>,
     zoneId: ZoneId,
   ): List<LancamentoGasto> {
     val movimentos = ResumoMovimentos
@@ -180,12 +191,33 @@ object CalculoLimites {
         confirmado = confirmado,
       )
     }
+    lancamentos += lancamentosOficiais(oficiais, categorias)
     return lancamentos
   }
 
+  /** Prévia confirmada só fora do extrato: vinculada, quem conta é a transação oficial. */
   private fun gastoConfirmado(movimento: Movimento): Boolean =
-    movimento.natureza == NaturezaMovimento.GASTO &&
-      movimento.motivosForaDaSoma.all { it == MotivoForaDaSoma.JA_NO_EXTRATO }
+    movimento.natureza == NaturezaMovimento.GASTO && movimento.motivosForaDaSoma.isEmpty()
+
+  private fun lancamentosOficiais(
+    oficiais: List<EstadoTransacaoEntity>,
+    categorias: List<ConfigCategoriaEntity>,
+  ): List<LancamentoGasto> {
+    val porId = categorias.associateBy { it.id }
+    return oficiais.mapNotNull { oficial ->
+      val categoria = oficial.categoriaId?.let { porId[it] }
+      if (AnaliseOficial.ehTransferencia(oficial, categoria)) return@mapNotNull null
+      if (categoria?.tipo == TIPO_RECEITA) return@mapNotNull null
+      // Sem categoria conhecida, não dá para saber se uma entrada é estorno.
+      if (categoria == null && oficial.valorCentavos >= 0L) return@mapNotNull null
+      LancamentoGasto(
+        data = LocalDate.parse(oficial.data),
+        centavos = -oficial.valorCentavos,
+        categoriaId = oficial.categoriaId,
+        confirmado = true,
+      )
+    }
+  }
 
   private fun saidaARevisar(movimento: Movimento): Boolean {
     val registro = movimento.registro
@@ -295,7 +327,7 @@ object CalculoLimites {
     )
   }
 
-  /** Itens do mês de [hoje], com o gasto confirmado no celular. */
+  /** Itens do mês de [hoje], com o gasto confirmado (oficial mais prévia fora do extrato). */
   fun orcamentoRegistrado(
     orcamento: List<ConfigOrcamentoEntity>,
     lancamentos: List<LancamentoGasto>,

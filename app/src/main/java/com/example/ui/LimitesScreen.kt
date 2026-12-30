@@ -41,7 +41,8 @@ import com.example.domain.ProgressoLimite
 
 /**
  * Limites do celular por período e, na seção Mês, o planejado do desktop somente leitura.
- * Tudo aqui é prévia, e os textos dizem o que foi registrado, nunca o que ainda se pode gastar.
+ * Confirmado soma o oficial e a prévia fora do extrato; os textos dizem o que foi registrado,
+ * nunca o que ainda se pode gastar.
  */
 @Composable
 fun LimitesScreen(
@@ -76,9 +77,9 @@ fun LimitesScreen(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           TextoSecundario(
-            texto = "Prévia: gastos confirmados no celular, pela data da compra. As transações " +
-              "oficiais não somam aqui, mas um gasto que você já classificou continua contando " +
-              "mesmo depois de aparecer no extrato importado.",
+            texto = "Confirmado: transações oficiais do extrato importado mais gastos " +
+              "confirmados no celular que ainda não apareceram nele, sem contar duas vezes, " +
+              "pela data da compra ou do lançamento.",
             modifier = Modifier.weight(1f),
           )
           SensitiveToggleButton(
@@ -323,7 +324,8 @@ private fun OrcamentoCard(
       if (itens.isEmpty()) {
         "Nenhum item planejado para este mês na configuração importada."
       } else {
-        "Somente leitura. \"Registrado no celular\" é prévia, não o realizado oficial."
+        "Somente leitura. \"Registrado\" soma o oficial do mês e o confirmado no celular que " +
+          "ainda não está no extrato."
       }
     )
     itens.forEach { orcamento ->
@@ -339,7 +341,7 @@ private fun OrcamentoCard(
         } else {
           val registrado = valor(orcamento.registradoCentavos, showSensitive)
           Text(
-            text = "Registrado no celular: $registrado",
+            text = "Registrado: $registrado",
             style = MaterialTheme.typography.bodyMedium,
           )
           if (orcamento.categoriaCompartilhada) {

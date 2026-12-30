@@ -109,6 +109,7 @@ class EstadoRepository(
       categoriaId = it.categoriaId,
       contaId = it.contaId,
       transferencia = it.transferencia,
+      origem = it.origem,
     )
   }
 

@@ -42,6 +42,18 @@ class EstadoContractTest {
   }
 
   @Test
+  fun `origem da transacao e lida e ausente vira null`() {
+    // Fixture antiga, sem o campo: compatível, origem null em todas.
+    assertEquals(listOf(null, null), EstadoContract.interpretar(fixture).transacoes.map { it.origem })
+
+    val comOrigem = trocar(
+      "\"id\":\"tx-10\"",
+      "\"id\":\"tx-10\",\"origem\":4",
+    ).replace("\"id\":\"tx-11\"", "\"id\":\"tx-11\",\"origem\":null")
+    assertEquals(listOf(4, null), EstadoContract.interpretar(comOrigem).transacoes.map { it.origem })
+  }
+
+  @Test
   fun `recusa schemaVersion desconhecido mesmo com o restante em outro formato`() {
     assertRecusa("Formato 2", trocar("\"schemaVersion\":1", "\"schemaVersion\":2"))
     assertRecusa("Formato 2", """{"schemaVersion":2,"outraEstrutura":[]}""")

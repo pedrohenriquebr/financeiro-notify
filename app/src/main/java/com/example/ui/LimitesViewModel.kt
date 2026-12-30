@@ -93,10 +93,18 @@ class LimitesViewModel(
     dao.observarPorPeriodo(inicioMs = 0L, fimMs = Long.MAX_VALUE),
     decisoesRepository.observarDecisoesVigentes(),
     estadoRepository.observarRetrato(),
+    configRepository.observarCategorias(),
     hoje,
-  ) { registros, decisoes, retrato, hoje ->
+  ) { registros, decisoes, retrato, categorias, hoje ->
     val vinculados = VinculoOficial.gruposVinculados(registros, retrato)
-    hoje to CalculoLimites.lancamentos(registros, decisoes, vinculados, hoje.zoneId)
+    hoje to CalculoLimites.lancamentos(
+      registros = registros,
+      decisoes = decisoes,
+      vinculados = vinculados,
+      oficiais = retrato.transacoes,
+      categorias = categorias,
+      zoneId = hoje.zoneId,
+    )
   }
 
   private val configuracao: Flow<Configuracao> = combine(

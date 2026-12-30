@@ -19,7 +19,14 @@ data class TransacaoOficial(
   val conta: String?,
   /** null quando não há categoria ou ela não está na configuração importada. */
   val categoria: String?,
-)
+) {
+  /** Prévia legada em quarentena no desktop: está no retrato, mas não é lançamento oficial. */
+  val emQuarentena: Boolean
+    get() = transacao.origem == EstadoTransacaoEntity.ORIGEM_PREVIA_QUARENTENA
+
+  /** Rótulo da fonte no cartão; sem origem (retrato antigo) ou outra origem, segue "Oficial". */
+  val rotuloFonte: String get() = if (emQuarentena) "Prévia em quarentena" else "Oficial"
+}
 
 /**
  * Transações oficiais de um mês, vindas do retrato do desktop.

@@ -15,6 +15,14 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.11.1",
+      data = "2026-12-30",
+      itens = listOf(
+        "Prévia legada em quarentena deixa de aparecer como \"Oficial\" em Movimentos e ganha o rótulo próprio",
+        "Limites agora somam as transações oficiais do extrato importado, sem contar duas vezes a compra que você já tinha confirmado no celular",
+      ),
+    ),
+    Release(
       versao = "1.11.0",
       data = "2026-12-30",
       itens = listOf(

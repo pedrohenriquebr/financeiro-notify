@@ -118,13 +118,21 @@ class AvisoAlmoco(
     ocultarValores: Boolean,
   ): ConteudoLembrete {
     val registros = dao.observarPorPeriodo(inicioMs = 0L, fimMs = Long.MAX_VALUE).first()
-    val vinculados =
-      VinculoOficial.gruposVinculados(registros, estadoRepository.observarRetrato().first())
+    val retrato = estadoRepository.observarRetrato().first()
+    val vinculados = VinculoOficial.gruposVinculados(registros, retrato)
     val decisoes = decisoesRepository.observarDecisoesVigentes().first()
+    val categorias = configRepository.observarCategorias().first()
     return RegrasLembreteAlmoco.conteudo(
       lembrete = lembrete,
-      lancamentos = CalculoLimites.lancamentos(registros, decisoes, vinculados, agora.zone),
-      categorias = configRepository.observarCategorias().first(),
+      lancamentos = CalculoLimites.lancamentos(
+        registros = registros,
+        decisoes = decisoes,
+        vinculados = vinculados,
+        oficiais = retrato.transacoes,
+        categorias = categorias,
+        zoneId = agora.zone,
+      ),
+      categorias = categorias,
       limites = limitesRepository.observarLimites().first(),
       hoje = agora.toLocalDate(),
       ocultarValores = ocultarValores,

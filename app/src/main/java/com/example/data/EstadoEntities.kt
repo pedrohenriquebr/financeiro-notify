@@ -39,7 +39,16 @@ data class EstadoTransacaoEntity(
   val contaId: String?,
   /** true = fora dos totais de entradas e saídas. */
   val transferencia: Boolean,
-)
+  /**
+   * Código de origem (Origin) no desktop; [ORIGEM_PREVIA_QUARENTENA] = prévia legada em
+   * quarentena. null em retrato anterior ao campo.
+   */
+  val origem: Int? = null,
+) {
+  companion object {
+    const val ORIGEM_PREVIA_QUARENTENA = 4
+  }
+}
 
 /** Destino, no desktop, de uma decisão do celular; trocada junto do retrato. */
 @Entity(tableName = "estado_eventos")
