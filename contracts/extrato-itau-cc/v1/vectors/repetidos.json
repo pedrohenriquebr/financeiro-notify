@@ -1,0 +1,43 @@
+{
+  "documento": {
+    "schema": "extrato-itau-cc",
+    "schema_version": 1,
+    "parser_version": "1.0.0",
+    "layout_id": "itau-cc-v1",
+    "norm_version": 1,
+    "conta_ref": "itau-cc-principal",
+    "periodo": {
+      "inicio": "2026-06-01",
+      "fim": "2026-06-03"
+    },
+    "emitido_em": "2026-06-04T09:00:00",
+    "saldo_inicial_implicito_centavos": 10000,
+    "saldo_final_centavos": 7600,
+    "dias": [
+      {
+        "data": "2026-06-03",
+        "parcial": false,
+        "saldo_centavos": 7600,
+        "lancamentos": [
+          {
+            "tipo": "TARIFA",
+            "descricao": "PACOTE FICTICIO",
+            "valor_centavos": -1200,
+            "ocorrencia": 1
+          },
+          {
+            "tipo": "TARIFA",
+            "descricao": "PACOTE FICTICIO",
+            "valor_centavos": -1200,
+            "ocorrencia": 2
+          }
+        ]
+      }
+    ],
+    "content_hash": "sha256:c0131d62cda6f50528fdd6b24a10f373aafad56ae742b7e29437c36543b85f18"
+  },
+  "chaves": [
+    "e3dcabc8a89c8ce124373c84bd589ccdcd1654126313aaf47a8aa4a3f94f67cc",
+    "b50c318fddac137ffc1720e123b4a35d3ea5cc134ae104c0b14ec66001447460"
+  ]
+}

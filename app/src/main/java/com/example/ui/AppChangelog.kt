@@ -15,6 +15,14 @@ object AppChangelog {
 
   val releases: List<Release> = listOf(
     Release(
+      versao = "1.11.0",
+      data = "2026-12-30",
+      itens = listOf(
+        "Extrato PDF do Itaú (conta corrente) em Ajustes: confere os saldos no celular, mostra uma prévia e envia os lançamentos cifrados; exige a cifra do canal",
+        "Ainda não validado com um PDF real; \"enviado\" não significa importado, o que depende de um desktop compatível",
+      ),
+    ),
+    Release(
       versao = "1.10.1",
       data = "2026-12-30",
       itens = listOf(

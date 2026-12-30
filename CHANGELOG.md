@@ -8,6 +8,14 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 `app/build.gradle.kts`, adicione a seção aqui e a entrada correspondente em
 `app/src/main/java/com/example/ui/AppChangelog.kt` (changelog exibido no app).
 
+## [1.11.0] - 2026-12-30
+
+### Adicionado
+
+- Importador do extrato PDF de conta corrente do Itaú em Ajustes: lê o PDF no celular, confere os saldos, mostra uma prévia e, após a confirmação, envia os lançamentos cifrados para a pasta do app no Drive. Exige a cifra do canal ligada
+
+Ainda **não validado com um PDF real** no aparelho: um formato diferente do esperado é recusado. A importação em si depende de um desktop compatível; "enviado" não significa "importado".
+
 ## [1.10.1] - 2026-12-30
 
 ### Removido

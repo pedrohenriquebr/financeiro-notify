@@ -128,6 +128,10 @@ Tudo fica em **Ajustes**. **PIN** e **cifra** nascem desligados, assim como o **
 - **Testar:** envie um extrato fictício, confira o arquivo `extrato-v1-…` na pasta do app e envie o mesmo de novo: ele não deve ser duplicado (comparação pelo SHA-256 do conteúdo).
 - **Limites:** o extrato vai para o seu Drive com o conteúdo completo, em claro se a cifra estiver desligada. O original no celular não é alterado nem apagado; apagar é por sua conta.
 
+### Extrato PDF do Itaú (conta corrente)
+- **Usar:** com o Drive conectado e **Cifrar envios** ligado, em **Extrato PDF do Itaú** toque em **Escolher PDF**, confira a prévia e toque em **Enviar**. Até 10 MB e 100 páginas.
+- **Limites:** ainda **não validado com um PDF real** no aparelho; um formato diferente do esperado é recusado. "Enviado" não quer dizer importado: isso depende de um desktop compatível com o contrato `contracts/extrato-itau-cc/v1`. O saldo do início do período só é conferido no desktop.
+
 ### Regras (consulta)
 - **Usar:** importe uma configuração do desktop com regras e toque em **Ver regras**.
 - **Testar:** busque por padrão, categoria ou natureza e confira a contagem de capturas recentes.
