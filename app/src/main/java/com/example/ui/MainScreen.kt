@@ -42,42 +42,109 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.NotificationRecordEntity
 import com.example.domain.SaldosOficiais
-import com.example.ui.theme.AmberReview
-import com.example.ui.theme.AmberReviewContainer
+import com.example.ui.theme.financeiro
 
 @Composable
 fun MainScreen(
   state: AppUiState,
   onOpenNotificationSettings: () -> Unit,
   onReconnectService: () -> Unit,
-  onSyncNow: () -> Unit,
+  /** "Sincronizar agora" fica em Ajustes; mantido pela assinatura. */
+  @Suppress("UNUSED_PARAMETER") onSyncNow: () -> Unit,
   onReconnectDrive: () -> Unit,
   onToggleSensitive: () -> Unit,
   modifier: Modifier = Modifier,
-  /** null sem retrato importado: a tela fica sem a seção de saldos. */
+  /** null sem retrato importado. */
   saldos: SaldosOficiais? = null,
   /** O mesmo estado da aba Limites; null deixa a tela sem o card. */
   limites: LimitesUiState? = null,
   onAbrirLimites: () -> Unit = {},
+  /** null enquanto não há dados do painel. */
+  painel: PainelUiState? = null,
+  pendenciasRevisar: Int = 0,
+  onAbrirMovimentos: () -> Unit = {},
+  onAbrirPrecisa: (DestinoPainel) -> Unit = {},
+  onAbrirAjustes: () -> Unit = {},
+  onAbrirContas: () -> Unit = {},
+  onAbrirAnalise: () -> Unit = {},
+  onAbrirDecisoes: () -> Unit = {},
 ) {
-  Box(
+  Column(
     modifier = modifier.fillMaxSize(),
-    contentAlignment = Alignment.TopCenter,
+    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
+    // Fora da lista: o aviso de reconexão não some com a rolagem.
+    if (state.driveReconnectRequired) {
+      Box(
+        modifier = Modifier
+          .widthIn(max = 680.dp)
+          .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+      ) {
+        ReconnectDriveBanner(onReconnectDrive = onReconnectDrive)
+      }
+    }
     LazyColumn(
       modifier = Modifier
+        .widthIn(max = 680.dp)
         .fillMaxSize()
-        .widthIn(max = 680.dp),
+        .testTag("principal_lista"),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      // Presente já durante a carga: um item inserido depois no topo da lista ficaria fora da vista.
+      // O serviço só ocupa a tela quando há problema.
+      if (state.serviceStatus != ServiceStatusKind.CONNECTED) {
+        item(key = "service_status") {
+          ServiceStatusCard(
+            state = state,
+            onOpenNotificationSettings = onOpenNotificationSettings,
+            onReconnectService = onReconnectService,
+          )
+        }
+      }
+
+      item(key = "saldos_oficiais") {
+        if (saldos != null) {
+          SaldosOficiaisCard(
+            saldos = saldos,
+            showSensitive = state.showSensitiveValues,
+            onToggleSensitive = onToggleSensitive,
+            onAbrirContas = onAbrirContas,
+          )
+        } else {
+          SemSaldosCard()
+        }
+      }
+
+      item(key = "mes_oficial") { MesOficialCard(painel, state.showSensitiveValues, onAbrirAnalise) }
+
+      item(key = "previa") { PreviaForaDoExtratoCard(painel, state.showSensitiveValues) }
+
+      item(key = "precisa") {
+        PrecisaDeVoceCard(
+          itens = PrecisaDeVoce.itens(
+            pendenciasRevisar = pendenciasRevisar,
+            decisoesRejeitadas = painel?.decisoesRejeitadas ?: 0,
+            limitesAtingidos = limites?.painel?.limites
+              ?.count { !it.pausado && it.percentual >= 100 } ?: 0,
+            idadeRetratoDias = painel?.idadeRetratoDias,
+            canal = state.canal,
+            estadoVersao = painel?.estadoVersao,
+          ),
+          onAbrir = onAbrirPrecisa,
+        )
+      }
+
       if (limites != null) {
         item(key = "limites_inicio") {
           LimitesInicioCard(
@@ -87,37 +154,6 @@ fun MainScreen(
             onAbrirLimites = onAbrirLimites,
           )
         }
-      }
-
-      if (saldos != null) {
-        item(key = "saldos_oficiais") {
-          SaldosOficiaisCard(
-            saldos = saldos,
-            showSensitive = state.showSensitiveValues,
-            onToggleSensitive = onToggleSensitive,
-          )
-        }
-      }
-
-      item(key = "service_status") {
-        ServiceStatusCard(
-          state = state,
-          onOpenNotificationSettings = onOpenNotificationSettings,
-          onReconnectService = onReconnectService,
-        )
-      }
-
-      if (state.driveReconnectRequired) {
-        item(key = "drive_reconnect_banner") {
-          ReconnectDriveBanner(onReconnectDrive = onReconnectDrive)
-        }
-      }
-
-      item(key = "sync_summary") {
-        SyncSummaryCard(
-          state = state,
-          onSyncNow = onSyncNow,
-        )
       }
 
       item(key = "captures_header") {
@@ -130,7 +166,7 @@ fun MainScreen(
         ) {
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Últimas 50 capturas",
+              text = "Capturas recentes",
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.SemiBold,
             )
@@ -176,10 +212,54 @@ fun MainScreen(
           }
         }
       } else {
-        items(items = state.recentRecords, key = { it.id }) { record ->
+        items(items = state.recentRecords.take(5), key = { it.id }) { record ->
           CaptureItemCard(
             record = record,
             showSensitive = state.showSensitiveValues,
+          )
+        }
+      }
+
+      item(key = "ver_movimentos") {
+        TextButton(
+          onClick = onAbrirMovimentos,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ver_movimentos_button"),
+        ) {
+          Text("Ver em Movimentos")
+        }
+      }
+
+      item(key = "decisoes_desktop") {
+        TextButton(
+          onClick = onAbrirDecisoes,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("abrir_decisoes_button"),
+        ) {
+          Text("Decisões no desktop")
+        }
+      }
+
+      item(key = "rodape") {
+        val idade = painel?.idadeRetratoDias
+        val retrato = when (idade) {
+          null -> "sem retrato"
+          0L -> "retrato de hoje"
+          1L -> "retrato de 1 dia atrás"
+          else -> "retrato de $idade dias atrás"
+        }
+        TextButton(
+          onClick = onAbrirAjustes,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("painel_rodape"),
+        ) {
+          Text(
+            text = "Último envio: ${UiFormatters.formatarDataHora(state.lastSyncSuccessAtMs)} • $retrato",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
@@ -193,6 +273,7 @@ internal fun SensitiveToggleButton(
   onToggleSensitive: () -> Unit,
   tag: String = "toggle_sensitive_button",
 ) {
+  if (LocalOlhoNaBarra.current) return
   TextButton(
     onClick = onToggleSensitive,
     modifier = Modifier.testTag(tag),
@@ -233,8 +314,8 @@ private fun ServiceStatusCard(
       title = "Permissão concedida, serviço desconectado",
       subtitle = "O sistema desconectou o listener. Toque em Reconectar serviço se persistir.",
       icon = Icons.Rounded.CloudOff,
-      tint = AmberReview,
-      containerColor = AmberReviewContainer,
+      tint = MaterialTheme.financeiro.alerta,
+      containerColor = MaterialTheme.financeiro.alertaContainer,
     )
     ServiceStatusKind.CONNECTED -> StatusVisual(
       title = "Serviço conectado",
@@ -338,7 +419,7 @@ private data class StatusVisual(
 @Composable
 private fun ReconnectDriveBanner(onReconnectDrive: () -> Unit) {
   Card(
-    colors = CardDefaults.cardColors(containerColor = AmberReviewContainer),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.financeiro.alertaContainer),
     modifier = Modifier
       .fillMaxWidth()
       .testTag("drive_reconnect_banner"),
@@ -353,14 +434,14 @@ private fun ReconnectDriveBanner(onReconnectDrive: () -> Unit) {
       Icon(
         imageVector = Icons.Rounded.WarningAmber,
         contentDescription = "Reconexão necessária",
-        tint = AmberReview,
+        tint = MaterialTheme.financeiro.alerta,
       )
       Column(modifier = Modifier.weight(1f)) {
         Text(
           text = "Reconexão necessária",
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.SemiBold,
-          color = AmberReview,
+          color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
           text = "A fila local foi preservada. Reconecte o Google Drive para retomar o envio.",
@@ -370,7 +451,10 @@ private fun ReconnectDriveBanner(onReconnectDrive: () -> Unit) {
       }
       Button(
         onClick = onReconnectDrive,
-        colors = ButtonDefaults.buttonColors(containerColor = AmberReview),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = MaterialTheme.financeiro.alerta,
+          contentColor = MaterialTheme.financeiro.onAlerta,
+        ),
         modifier = Modifier.testTag("banner_reconnect_drive_button"),
       ) {
         Text("Reconectar")
@@ -380,7 +464,7 @@ private fun ReconnectDriveBanner(onReconnectDrive: () -> Unit) {
 }
 
 @Composable
-private fun SyncSummaryCard(
+internal fun SyncSummaryCard(
   state: AppUiState,
   onSyncNow: () -> Unit,
 ) {
@@ -523,17 +607,22 @@ internal fun CaptureItemCard(
   } else {
     Modifier
   }
-  Card(
+  val faixa = MaterialTheme.financeiro.pendencia
+  OutlinedCard(
     modifier = Modifier
       .fillMaxWidth()
       .testTag("capture_item_card")
       .then(toque),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    border = BorderStroke(1.dp, faixa),
   ) {
     Column(
-      modifier = Modifier.padding(14.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .drawBehind { drawRect(faixa, size = Size(4.dp.toPx(), size.height)) }
+        .padding(14.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+      RotuloDeFonte(texto = "Prévia", icone = Icons.Rounded.Notifications, cor = faixa)
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -553,7 +642,7 @@ internal fun CaptureItemCard(
           },
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.primary,
+          color = corDoValor(record.sinal, showSensitive),
         )
       }
 
@@ -574,15 +663,26 @@ internal fun CaptureItemCard(
         if (record.revisar) {
           Surface(
             shape = RoundedCornerShape(6.dp),
-            color = AmberReviewContainer,
+            color = MaterialTheme.financeiro.alertaContainer,
           ) {
-            Text(
-              text = "Revisar",
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.SemiBold,
-              color = AmberReview,
+            Row(
               modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            )
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Icon(
+                Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.financeiro.alerta,
+                modifier = Modifier.size(14.dp),
+              )
+              Text(
+                text = "Revisar",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.financeiro.alerta,
+              )
+            }
           }
         }
         Spacer(modifier = Modifier.weight(1f))

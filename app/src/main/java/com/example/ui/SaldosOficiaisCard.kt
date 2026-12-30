@@ -10,6 +10,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +25,7 @@ internal fun SaldosOficiaisCard(
   saldos: SaldosOficiais,
   showSensitive: Boolean,
   onToggleSensitive: () -> Unit,
+  onAbrirContas: (() -> Unit)? = null,
 ) {
   Card(
     modifier = Modifier
@@ -81,6 +83,16 @@ internal fun SaldosOficiaisCard(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.testTag("saldos_conciliado_ate"),
       )
+      if (onAbrirContas != null) {
+        TextButton(
+          onClick = onAbrirContas,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("abrir_contas_button"),
+        ) {
+          Text("Ver contas")
+        }
+      }
     }
   }
 }

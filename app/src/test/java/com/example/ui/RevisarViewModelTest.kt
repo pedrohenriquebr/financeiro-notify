@@ -291,6 +291,19 @@ class RevisarViewModelTest {
     assertNull(viewModel.detalheState.first { !it.carregando && it.movimento == null }.movimento)
   }
 
+  @Test
+  fun `progresso conta a decisao gravada e recua ao desfazer`() = runTest {
+    inserirDois()
+    observar()
+    aguardar { it.atual?.registro == novo }
+
+    viewModel.ignorar(novo)
+    aguardar { it.total == 1 && it.decididas == 1 }
+
+    viewModel.desfazer(novo)
+    aguardar { it.total == 2 && it.decididas == 0 }
+  }
+
   /** Mantém o estado ativo durante o teste, como a tela faz. */
   private fun TestScope.observar() {
     backgroundScope.launch { viewModel.uiState.collect {} }

@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -63,6 +64,7 @@ class LimitesViewModelTest {
   private lateinit var configRepository: ConfigRepository
   private lateinit var limitesRepository: LimitesRepository
   private lateinit var viewModel: LimitesViewModel
+  private var falharAoGravar = false
 
   @Before
   fun setUp() {
@@ -81,7 +83,10 @@ class LimitesViewModelTest {
     )
     decisoes = DecisoesRepository(db.decisoesDao(), prefs)
     configRepository = ConfigRepository(db.configDao(), db.decisoesDao(), decisoes)
-    limitesRepository = LimitesRepository(db.limitesDao(), nowProvider = { AGORA_MS })
+    limitesRepository = LimitesRepository(
+      db.limitesDao(),
+      nowProvider = { if (falharAoGravar) error("falha ficticia") else AGORA_MS },
+    )
     viewModel = LimitesViewModel(
       dao = db.financeiroDao(),
       decisoesRepository = decisoes,
@@ -208,6 +213,55 @@ class LimitesViewModelTest {
     importar(versao = 3L, metas = emptyList())
     assertEquals(listOf(copia), limites())
     aguardar { it.painel.metas.isEmpty() && it.painel.limites.size == 1 }
+  }
+
+  @Test
+  fun `sem alteracao fecha sem perguntar`() = runTest {
+    viewModel.criar(ModeloLimite.DIA_A_DIA)
+    viewModel.pedirFechar()
+
+    assertNull(viewModel.edicao)
+    assertFalse(viewModel.confirmarDescarte)
+  }
+
+  @Test
+  fun `alterado pergunta antes de fechar`() = runTest {
+    viewModel.criar(ModeloLimite.DIA_A_DIA)
+    alterar { it.copy(valor = "10,00") }
+    viewModel.pedirFechar()
+
+    assertTrue(viewModel.confirmarDescarte)
+    viewModel.continuarEditando()
+    assertEquals("10,00", viewModel.edicao!!.formulario.valor)
+    viewModel.pedirFechar()
+    viewModel.fechar()
+    assertNull(viewModel.edicao)
+    assertFalse(viewModel.confirmarDescarte)
+  }
+
+  @Test
+  fun `falha ao salvar mantem o que foi digitado`() = runTest {
+    viewModel.criar(ModeloLimite.DIA_A_DIA)
+    alterar { it.copy(valor = "10,00") }
+    falharAoGravar = true
+    viewModel.salvar()
+
+    assertEquals("Não foi possível salvar. Tente de novo.", viewModel.mensagens.first())
+    assertTrue(viewModel.edicao!!.alterado)
+  }
+
+  @Test
+  fun `trocar de aba nao perde a edicao`() = runTest {
+    val navegacao = Navegacao()
+    navegacao.abrirLimites()
+    viewModel.criar(ModeloLimite.DIA_A_DIA)
+    alterar { it.copy(valor = "10,00") }
+
+    navegacao.abrirAba(AppTab.HOME)
+    navegacao.abrirLimites()
+
+    assertEquals("10,00", viewModel.edicao!!.formulario.valor)
+    assertTrue(viewModel.edicao!!.alterado)
   }
 
   /** Mantém o estado ativo durante o teste, como a tela faz. */

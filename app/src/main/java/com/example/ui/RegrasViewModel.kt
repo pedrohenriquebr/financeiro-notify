@@ -29,6 +29,8 @@ data class RegrasUiState(
   val capturasRecentes: Int = 0,
   /** Por ID da regra, só as ativas; null enquanto conta. */
   val acertos: Map<String, Int>? = null,
+  /** Apelido por ID das contas do retrato. */
+  val contas: Map<String, String> = emptyMap(),
 )
 
 /** Tela de regras, somente leitura. A busca é da tela; ver [RegrasImportadas.filtrar]. */
@@ -64,6 +66,7 @@ class RegrasViewModel(
         carregando = false,
         regras = itens,
         capturasRecentes = registros.size,
+        contas = contas.associate { it.id to it.apelido },
       )
       // A lista aparece antes; a contagem pode demorar com muitas regras regex.
       emit(parcial)

@@ -84,8 +84,12 @@ object UiFormatters {
   fun formatarInstante(instanteIso: String): String =
     formatarDataHora(OffsetDateTime.parse(instanteIso).toInstant().toEpochMilli())
 
-  fun rotuloConciliacao(dataIso: String?): String =
-    if (dataIso == null) "Sem conciliação registrada" else "Conciliado até ${formatarData(dataIso)}"
+  /** A data é do último saldo informado no desktop; não prova que a conta fechou. */
+  fun rotuloConciliacao(dataIso: String?): String = if (dataIso == null) {
+    "Sem saldo informado registrado"
+  } else {
+    "Último saldo informado em ${formatarData(dataIso)}"
+  }
 
   /** Ex.: "Dezembro de 2026". */
   fun formatarMes(mes: YearMonth): String =

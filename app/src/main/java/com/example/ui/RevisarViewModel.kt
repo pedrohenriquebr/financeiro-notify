@@ -9,6 +9,7 @@ import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
 import com.example.data.EstadoContaEntity
 import com.example.data.EstadoRepository
+import com.example.data.EstadoTransacaoEntity
 import com.example.data.EventoDecisaoEntity
 import com.example.data.FinanceiroDao
 import com.example.data.NotificationRecordEntity
@@ -22,7 +23,11 @@ import com.example.domain.Pendencia
 import com.example.domain.Pendencias
 import com.example.domain.PeriodoMes
 import com.example.domain.ResumoMovimentos
+import com.example.domain.ResumoOficial
+import com.example.domain.TipoEventoDecisao
+import com.example.domain.TransacaoOficial
 import com.example.domain.VinculoOficial
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,6 +47,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** O que o seletor de categoria precisa para um aviso. */
@@ -64,6 +70,8 @@ data class RevisarUiState(
   /** A pendência na tela; null quando não há nada para revisar. */
   val atual: Pendencia? = null,
   val escolha: EscolhaUiState = EscolhaUiState(),
+  /** Pendências decididas com sucesso nesta sessão; desfazer faz recuar. */
+  val decididas: Int = 0,
 ) {
   val total: Int get() = fila.size
 }
@@ -73,6 +81,8 @@ data class DetalheUiState(
   /** null se a captura não existe mais (limpeza de enviados). */
   val movimento: Movimento? = null,
   val escolha: EscolhaUiState = EscolhaUiState(),
+  /** Transação do extrato que já representa este aviso; null quando não há vínculo. */
+  val oficial: TransacaoOficial? = null,
 )
 
 /** Mensagem após uma ação; [desfazer] preenchido oferece o botão Desfazer. */
@@ -96,8 +106,8 @@ class RevisarViewModel(
     val vigentes: Map<String, EventoDecisaoEntity>,
     val categorias: List<ConfigCategoriaEntity>,
     val configImportada: Boolean,
-    /** Grupos que já têm transação oficial; não são pendência. */
-    val vinculados: Set<String>,
+    /** Transação oficial por grupo; grupo vinculado não é pendência. */
+    val vinculos: Map<String, EstadoTransacaoEntity>,
     val regras: List<ConfigRegraEntity>,
     val contas: List<EstadoContaEntity>,
   )
@@ -118,7 +128,12 @@ class RevisarViewModel(
       vigentes = vigentes,
       categorias = categorias,
       configImportada = estado != null,
-      vinculados = VinculoOficial.gruposVinculados(registros, retrato),
+      vinculos = VinculoOficial.calcular(
+        registros,
+        retrato.transacoes,
+        retrato.contas,
+        ZoneId.systemDefault(),
+      ),
       regras = regras,
       contas = retrato.contas,
     )
@@ -126,6 +141,7 @@ class RevisarViewModel(
 
   private val ordem = MutableStateFlow(OrdemFila())
   private val detalheId = MutableStateFlow<String?>(null)
+  private val decididas = MutableStateFlow<Set<String>>(emptySet())
 
   private val _avisos = Channel<AvisoDecisao>(Channel.BUFFERED)
   val avisos: Flow<AvisoDecisao> = _avisos.receiveAsFlow()
@@ -136,9 +152,9 @@ class RevisarViewModel(
    * A pendência na tela só muda quando é decidida ou adiada: uma captura nova entra na fila sem
    * trocar o aviso que o usuário está classificando.
    */
-  val uiState: StateFlow<RevisarUiState> = combine(dados, ordem) { dados, ordem -> dados to ordem }
-    .scan(RevisarUiState()) { anterior, (dados, ordem) ->
-      val pendencias = Pendencias.derivar(dados.registros, dados.vigentes, dados.vinculados)
+  val uiState: StateFlow<RevisarUiState> = combine(dados, ordem, decididas, ::Triple)
+    .scan(RevisarUiState()) { anterior, (dados, ordem, feitas) ->
+      val pendencias = Pendencias.derivar(dados.registros, dados.vigentes, dados.vinculos.keys)
       val fila = Pendencias.ordenarFila(pendencias, ordem.adiados)
       val atual = fila.firstOrNull { it.grupoId == ordem.foco }
         ?: fila.firstOrNull { it.grupoId == anterior.atual?.grupoId }
@@ -148,6 +164,7 @@ class RevisarViewModel(
         fila = fila,
         atual = atual,
         escolha = montarEscolha(dados, atual?.registro),
+        decididas = feitas.size,
       )
     }
     .flowOn(Dispatchers.Default)
@@ -207,7 +224,7 @@ class RevisarViewModel(
   /** O grupo volta a ficar sem decisão, mesmo que a decisão desfeita fosse uma correção. */
   fun desfazer(registro: NotificationRecordEntity) {
     viewModelScope.launch {
-      gravar(AvisoDecisao("Decisão desfeita")) {
+      gravar(AvisoDecisao("Decisão desfeita"), contar = false) {
         val evento = decisoesRepository.registrarDesfeito(registro)
         ordem.value = ordem.value.copy(foco = evento.grupoId)
         evento
@@ -221,18 +238,32 @@ class RevisarViewModel(
     acao: suspend () -> EventoDecisaoEntity,
   ) {
     if (gravacao?.isActive == true) return
+    // Correção feita no Detalhe não é avanço: só conta o que estava na fila.
+    val grupoId = GrupoAvisos.grupoId(registro)
+    val pendente = uiState.value.fila.any { it.grupoId == grupoId }
     gravacao = viewModelScope.launch {
-      gravar(AvisoDecisao("Salvo no celular", desfazer = registro), acao)
+      gravar(AvisoDecisao("Salvo no celular", desfazer = registro), contar = pendente, acao)
     }
   }
 
-  private suspend fun gravar(sucesso: AvisoDecisao, acao: suspend () -> EventoDecisaoEntity) {
+  private suspend fun gravar(
+    sucesso: AvisoDecisao,
+    contar: Boolean,
+    acao: suspend () -> EventoDecisaoEntity,
+  ) {
     val evento = try {
       acao()
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       null
+    }
+    if (evento != null) {
+      if (evento.tipo == TipoEventoDecisao.DESFEITO.codigo) {
+        decididas.update { it - evento.grupoId }
+      } else if (contar) {
+        decididas.update { it + evento.grupoId }
+      }
     }
     _avisos.send(
       if (evento != null) sucesso else AvisoDecisao("Não foi possível salvar. Tente de novo.")
@@ -282,12 +313,15 @@ class RevisarViewModel(
       registros = dados.registros.filter { it.chaveNotificacao == registro.chaveNotificacao },
       periodo = PeriodoMes(registro.quandoMs, registro.quandoMs + 1),
       decisoes = dados.vigentes,
-      vinculados = dados.vinculados,
+      vinculados = dados.vinculos.keys,
     ).movimentos.first { it.registro.id == registroId }
     return DetalheUiState(
       carregando = false,
       movimento = movimento,
       escolha = montarEscolha(dados, registro),
+      oficial = dados.vinculos[GrupoAvisos.grupoId(registro)]?.let {
+        ResumoOficial.calcular(listOf(it), dados.contas, dados.categorias).transacoes.single()
+      },
     )
   }
 

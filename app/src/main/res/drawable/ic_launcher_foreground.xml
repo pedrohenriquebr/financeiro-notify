@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/financeiro_icon_fg_1798037918074"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#F4F7F5"
+        android:fillType="evenOdd"
+        android:pathData="M42,30 H66 A6,6 0 0,1 72,36 V74 L67.5,78 L63,74 L58.5,78 L54,74 L49.5,78 L45,74 L40.5,78 L36,74 V36 A6,6 0 0,1 42,30 Z M43,56 H49 V66 H43 Z M51,49 H57 V66 H51 Z M59,40 H65 V66 H59 Z" />
+    <path
+        android:fillColor="#1F8A5F"
+        android:pathData="M59,40 H65 V66 H59 Z" />
+</vector>

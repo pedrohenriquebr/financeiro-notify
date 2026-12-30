@@ -49,10 +49,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.CifraPrefs
 import com.example.data.MonitoredApp
 import com.example.data.QuedaBruscaPendente
 import com.example.domain.DiaSemana
@@ -95,8 +98,15 @@ fun SettingsScreen(
   onToggleCanal: (Boolean) -> Unit,
   onConfirmarQuedaBrusca: (QuedaBruscaPendente) -> Unit,
   modifier: Modifier = Modifier,
-  /** Cartões com estado próprio, mostrados depois do canal automático. */
-  cartoesExtras: LazyListScope.() -> Unit = {},
+  /** null = início de Ajustes, com as sete seções. */
+  secao: SecaoAjustes? = null,
+  onAbrirSecao: (SecaoAjustes) -> Unit = {},
+  cifraPrefs: CifraPrefs = CifraPrefs(),
+  extratoState: ExtratoUiState = ExtratoUiState(),
+  onImportExtrato: () -> Unit = {},
+  onSyncNow: () -> Unit = {},
+  /** Cartões com estado próprio, da seção aberta. */
+  cartoesExtras: LazyListScope.(SecaoAjustes) -> Unit = {},
 ) {
   val context = LocalContext.current
   var showManualDialog by remember { mutableStateOf(false) }
@@ -115,131 +125,147 @@ fun SettingsScreen(
     LazyColumn(
       modifier = Modifier
         .fillMaxSize()
-        .widthIn(max = 680.dp),
+        .widthIn(max = 680.dp)
+        .testTag("ajustes_lista"),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      item(key = "drive_section") {
-        DriveSettingsCard(
-          state = state,
-          onConnectDrive = onConnectDrive,
-          onCreateNewFolder = onCreateNewFolder,
-          onTestConnection = onTestConnection,
-          onCopyFolderId = onCopyFolderId,
-          onOpenFolderInDrive = onOpenFolderInDrive,
-        )
-      }
-
-      item(key = "decisoes_envio_section") {
-        DecisoesEnvioCard(envio = state.decisoesEnvio)
-      }
-
-      item(key = "config_section") {
-        ConfigDesktopCard(state = configState, onImport = onImportConfig)
-      }
-
-      item(key = "estado_section") {
-        EstadoDesktopCard(state = estadoState, onImport = onImportEstado)
-      }
-
-      item(key = "canal_automatico_section") {
-        CanalAutomaticoCard(
-          canal = state.canal,
-          driveConectado = !state.driveFolderId.isNullOrBlank() && !state.driveReconnectRequired,
-          ocupado = state.isWorking,
-          estadoVersaoAtual = estadoState.atual?.estadoVersao,
-          onCriarCaixas = onCriarCaixas,
-          onToggle = onToggleCanal,
-          onConfirmarQuedaBrusca = onConfirmarQuedaBrusca,
-        )
-      }
-
-      cartoesExtras()
-
-      item(key = "apps_section") {
-        MonitoredAppsCard(
-          apps = state.monitoredApps,
-          onToggleApp = onToggleApp,
-          onRemoveApp = onRemoveApp,
-          onOpenManualDialog = { showManualDialog = true },
-          onOpenInstalledPicker = {
-            installedApps = InstalledAppsProvider.listLaunchableApps(context)
-            showInstalledPicker = true
-          },
-        )
-      }
-
-      item(key = "avisos_section") {
-        AvisosCategorizarCard(
-          prefs = state.avisos,
-          permitidos = state.avisosPermitidos,
-          onToggleAvisos = onToggleAvisos,
-          onToggleOcultarValores = onToggleOcultarValoresAvisos,
-          onPermitir = onPermitirAvisos,
-          onAbrirAjustes = onAbrirAjustesAvisos,
-        )
-      }
-
-      item(key = "lembrete_almoco_section") {
-        LembreteAlmocoCard(
-          state = lembreteState,
-          onToggle = onToggleLembrete,
-          onHorario = onHorarioLembrete,
-          onAlternarDia = onAlternarDiaLembrete,
-          onLiberarImportacao = onLiberarLembrete,
-          onPermitir = onPermitirAvisos,
-        )
-      }
-
-      item(key = "discards_section") {
-        DiscardCountersCard(counts = state.discardCounts)
-      }
-
-      item(key = "cleanup_section") {
-        CleanupCard(
-          oldSentCount = state.oldSentCountForCleanup,
-          onRequestCleanup = {
-            onRefreshCleanupCount()
-            showCleanupDialog = true
-          },
-        )
-      }
-
-      item(key = "battery_section") {
-        Card(
-          modifier = Modifier.fillMaxWidth(),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        ) {
-          Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            Text(
-              text = "Bateria e execução em segundo plano",
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-              text = "Ajuste a economia de bateria do fabricante para evitar que o sistema interrompa a captura. Forçar parada encerra o serviço.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(
-              onClick = onOpenBatterySettings,
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("open_battery_settings_button"),
-            ) {
-              Icon(Icons.Rounded.BatterySaver, contentDescription = null, modifier = Modifier.size(18.dp))
-              Spacer(modifier = Modifier.size(8.dp))
-              Text("Abrir ajustes de bateria do app")
-            }
-          }
+      if (secao == null) {
+        item(key = "saude") {
+          SaudeCard(state = state, estadoVersao = estadoState.atual?.estadoVersao)
+        }
+        item(key = "atencao") {
+          PrecisaDeAtencaoCard(
+            pendencias = PendenciasAjustes.calcular(
+              state = state,
+              estadoVersaoAtual = estadoState.atual?.estadoVersao,
+              cifra = cifraPrefs,
+              erroExtrato = extratoState.prefs.erro,
+            ),
+            onAbrirSecao = onAbrirSecao,
+          )
+        }
+        item(key = "atalhos") {
+          AtalhosCard(
+            extrato = extratoState,
+            configState = configState,
+            estadoState = estadoState,
+            onImportExtrato = onImportExtrato,
+            onImportEstado = onImportEstado,
+            onImportConfig = onImportConfig,
+          )
+        }
+        items(items = SecaoAjustes.entries, key = { "secao_${it.name}" }) { linha ->
+          LinhaDeSecao(secao = linha, onAbrir = { onAbrirSecao(linha) })
         }
       }
 
-      item(key = "version_section") {
-        AppVersionCard()
+      if (secao == SecaoAjustes.CONTAS) {
+        item(key = "sync_summary") {
+          SyncSummaryCard(state = state, onSyncNow = onSyncNow)
+        }
+
+        item(key = "drive_section") {
+          DriveSettingsCard(
+            state = state,
+            onConnectDrive = onConnectDrive,
+            onCreateNewFolder = onCreateNewFolder,
+            onTestConnection = onTestConnection,
+            onCopyFolderId = onCopyFolderId,
+            onOpenFolderInDrive = onOpenFolderInDrive,
+          )
+        }
+
+        item(key = "decisoes_envio_section") {
+          DecisoesEnvioCard(envio = state.decisoesEnvio)
+        }
+
+        item(key = "canal_automatico_section") {
+          CanalAutomaticoCard(
+            canal = state.canal,
+            driveConectado = !state.driveFolderId.isNullOrBlank() && !state.driveReconnectRequired,
+            ocupado = state.isWorking,
+            estadoVersaoAtual = estadoState.atual?.estadoVersao,
+            onCriarCaixas = onCriarCaixas,
+            onToggle = onToggleCanal,
+            onConfirmarQuedaBrusca = onConfirmarQuedaBrusca,
+          )
+        }
+      }
+
+      if (secao == SecaoAjustes.DADOS) {
+        item(key = "estado_section") {
+          EstadoDesktopCard(state = estadoState, onImport = onImportEstado)
+        }
+
+        item(key = "config_section") {
+          ConfigDesktopCard(state = configState, onImport = onImportConfig)
+        }
+      }
+
+      if (secao != null) cartoesExtras(secao)
+
+      if (secao == SecaoAjustes.CAPTURA) {
+        item(key = "apps_section") {
+          MonitoredAppsCard(
+            apps = state.monitoredApps,
+            onToggleApp = onToggleApp,
+            onRemoveApp = onRemoveApp,
+            onOpenManualDialog = { showManualDialog = true },
+            onOpenInstalledPicker = {
+              installedApps = InstalledAppsProvider.listLaunchableApps(context)
+              showInstalledPicker = true
+            },
+          )
+        }
+
+        item(key = "battery_section") {
+          BatteryCard(onOpenBatterySettings = onOpenBatterySettings)
+        }
+
+        item(key = "discards_section") {
+          DiscardCountersCard(counts = state.discardCounts)
+        }
+
+        item(key = "cleanup_section") {
+          CleanupCard(
+            oldSentCount = state.oldSentCountForCleanup,
+            onRequestCleanup = {
+              onRefreshCleanupCount()
+              showCleanupDialog = true
+            },
+          )
+        }
+      }
+
+      if (secao == SecaoAjustes.AVISOS) {
+        item(key = "avisos_section") {
+          AvisosCategorizarCard(
+            prefs = state.avisos,
+            permitidos = state.avisosPermitidos,
+            onToggleAvisos = onToggleAvisos,
+            onToggleOcultarValores = onToggleOcultarValoresAvisos,
+            onPermitir = onPermitirAvisos,
+            onAbrirAjustes = onAbrirAjustesAvisos,
+          )
+        }
+
+        item(key = "lembrete_almoco_section") {
+          LembreteAlmocoCard(
+            state = lembreteState,
+            onToggle = onToggleLembrete,
+            onHorario = onHorarioLembrete,
+            onAlternarDia = onAlternarDiaLembrete,
+            onLiberarImportacao = onLiberarLembrete,
+            onPermitir = onPermitirAvisos,
+          )
+        }
+      }
+
+      if (secao == SecaoAjustes.SOBRE) {
+        item(key = "version_section") {
+          AppVersionCard()
+        }
       }
     }
   }
@@ -437,6 +463,40 @@ private fun DriveSettingsCard(
 }
 
 @Composable
+private fun BatteryCard(onOpenBatterySettings: () -> Unit) {
+  Card(
+    modifier = Modifier.fillMaxWidth(),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Text(
+        text = "Bateria e execução em segundo plano",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+      )
+      Text(
+        text = "Ajuste a economia de bateria do fabricante para evitar que o sistema interrompa a captura. Forçar parada encerra o serviço.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      OutlinedButton(
+        onClick = onOpenBatterySettings,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("open_battery_settings_button"),
+      ) {
+        Icon(Icons.Rounded.BatterySaver, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.size(8.dp))
+        Text("Abrir ajustes de bateria do app")
+      }
+    }
+  }
+}
+
+@Composable
 private fun MonitoredAppsCard(
   apps: List<MonitoredApp>,
   onToggleApp: (MonitoredApp, Boolean) -> Unit,
@@ -489,7 +549,11 @@ private fun MonitoredAppsCard(
           Switch(
             checked = app.ativo,
             onCheckedChange = { onToggleApp(app, it) },
-            modifier = Modifier.testTag("switch_app_${app.banco}"),
+            modifier = Modifier
+              .testTag("switch_app_${app.banco}")
+              .semantics {
+                contentDescription = "Monitorar ${UiFormatters.rotuloBanco(app.banco)}"
+              },
           )
           IconButton(
             onClick = { onRemoveApp(app.pacote) },
@@ -653,6 +717,7 @@ private fun AddAppDialog(
               selected = bankSlug == slug,
               onClick = { bankSlug = slug },
               label = { Text(slug) },
+              leadingIcon = iconeDeMarcado(bankSlug == slug),
             )
           }
         }
@@ -711,6 +776,7 @@ private fun InstalledAppPickerDialog(
               selected = selectedSlug == slug,
               onClick = { selectedSlug = slug },
               label = { Text(slug) },
+              leadingIcon = iconeDeMarcado(selectedSlug == slug),
             )
           }
         }

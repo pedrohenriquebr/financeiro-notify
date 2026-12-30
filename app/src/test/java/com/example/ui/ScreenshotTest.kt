@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.example.data.ConfigCategoriaEntity
@@ -12,6 +13,7 @@ import com.example.data.MonitoredApp
 import com.example.data.NotificationRecordEntity
 import com.example.domain.CalculoLimites
 import com.example.domain.EscolhaCategoria
+import com.example.domain.GastoPorCategoria
 import com.example.domain.LancamentoGasto
 import com.example.domain.ModeloLimite
 import com.example.domain.Pendencias
@@ -408,6 +410,72 @@ class ScreenshotTest {
       }
     }
     composeRule.onRoot().captureRoboImage("../docs/screenshots/limite-formulario.png")
+  }
+
+  @Test
+  fun principalEscuro() = capturar("principal-escuro.png", escuro = true) {
+    MainScreen(
+      state = estadoConectado(),
+      onOpenNotificationSettings = {},
+      onReconnectService = {},
+      onSyncNow = {},
+      onReconnectDrive = {},
+      onToggleSensitive = {},
+    )
+  }
+
+  @Test
+  fun analiseClaro() = capturar("analise.png", escuro = false) { AnaliseFicticia() }
+
+  @Test
+  fun analiseEscuro() = capturar("analise-escuro.png", escuro = true) { AnaliseFicticia() }
+
+  @Test
+  fun decisoesClaro() = capturar("decisoes.png", escuro = false) { DecisoesFicticias() }
+
+  @Test
+  fun decisoesEscuro() = capturar("decisoes-escuro.png", escuro = true) { DecisoesFicticias() }
+
+  @Composable
+  private fun AnaliseFicticia() {
+    AnaliseScreen(
+      state = AnaliseUiState(
+        mes = YearMonth.of(2030, 1),
+        carregando = false,
+        temRetrato = true,
+        configImportada = true,
+        categorias = listOf(
+          GastoPorCategoria("c1", "Alimentação", 80_000L),
+          GastoPorCategoria("c2", "Transporte", 20_000L),
+          GastoPorCategoria(null, "Sem categoria", 5_000L),
+        ),
+      ),
+      showSensitive = true,
+      onMesAnterior = {},
+      onProximoMes = {},
+      onAbrirCategoria = {},
+    )
+  }
+
+  @Composable
+  private fun DecisoesFicticias() {
+    DecisoesDesktopScreen(
+      state = DecisoesDesktopUiState(
+        carregando = false,
+        rejeitadas = listOf(ItemDecisaoDesktop("e1", motivo = "motivo_ficticio")),
+      ),
+      showSensitive = false,
+      onAbrirDetalhe = {},
+    )
+  }
+
+  private fun capturar(arquivo: String, escuro: Boolean, conteudo: @Composable () -> Unit) {
+    composeRule.setContent {
+      MyApplicationTheme(darkTheme = escuro) {
+        Surface { conteudo() }
+      }
+    }
+    composeRule.onRoot().captureRoboImage("../docs/screenshots/$arquivo")
   }
 
   private fun capturarLimites(state: LimitesUiState, showSensitive: Boolean, arquivo: String) {

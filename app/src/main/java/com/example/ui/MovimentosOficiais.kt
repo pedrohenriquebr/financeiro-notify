@@ -19,6 +19,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.ResumoOficial
+import java.time.LocalDate
+import com.example.domain.FiltroMovimentos
+import com.example.domain.FiltragemMovimentos
+import com.example.data.ConfigCategoriaEntity
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
 import com.example.domain.TransacaoOficial
 
 /** Itens da lista de Movimentos quando a fonte é o retrato do desktop. */
@@ -26,6 +36,8 @@ internal fun LazyListScope.movimentosOficiais(
   state: OficiaisUiState,
   showSensitive: Boolean,
   onToggleSensitive: () -> Unit,
+  filtro: FiltroMovimentos = FiltroMovimentos(),
+  categorias: List<ConfigCategoriaEntity> = emptyList(),
 ) {
   if (state.carregando) return
   val resumo = state.resumo
@@ -33,10 +45,11 @@ internal fun LazyListScope.movimentosOficiais(
     item(key = "oficial_sem_retrato") {
       AvisoOficialCard(
         titulo = "Nenhum retrato importado",
-        texto = "Importe o arquivo do desktop em Ajustes → Estado do desktop para ver as transações oficiais.",
+        texto = "Importe o arquivo do desktop em Ajustes → Dados para ver as transações oficiais.",
         tag = "oficial_sem_retrato_card",
       )
     }
+    item(key = "oficial_importar") { BotaoImportar() }
     return
   }
 
@@ -50,7 +63,7 @@ internal fun LazyListScope.movimentosOficiais(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
-        text = "Transações do mês: ${resumo.transacoes.size}",
+        text = (if (state.tudo) "Transações: " else "Transações do mês: ") + resumo.transacoes.size,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.weight(1f),
@@ -71,8 +84,28 @@ internal fun LazyListScope.movimentosOficiais(
       )
     }
   } else {
-    items(items = resumo.transacoes, key = { "oficial:${it.transacao.id}" }) { item ->
-      TransacaoOficialCard(item = item, showSensitive = showSensitive)
+    val visiveis =
+      FiltragemMovimentos.oficiais(resumo.transacoes, filtro, categorias, showSensitive)
+    if (filtro.ativo) {
+      item(key = "oficial_resultado_filtrado") {
+        ResultadoFiltradoCard(
+          quantidade = visiveis.size,
+          subtotal = FiltragemMovimentos.subtotalOficiais(visiveis),
+          showSensitive = showSensitive,
+        )
+      }
+    }
+    visiveis.groupBy { it.transacao.data }.forEach { (data, doDia) ->
+      item(key = "oficial_dia_$data") {
+        CabecalhoDoDia(
+          LocalDate.parse(data),
+          FiltragemMovimentos.subtotalOficiais(doDia),
+          showSensitive,
+        )
+      }
+      items(items = doDia, key = { "oficial:${it.transacao.id}" }) { item ->
+        TransacaoOficialCard(item = item, showSensitive = showSensitive)
+      }
     }
   }
 }
@@ -104,7 +137,7 @@ private fun TotaisOficiaisCard(resumo: ResumoOficial, showSensitive: Boolean) {
 }
 
 @Composable
-private fun TransacaoOficialCard(item: TransacaoOficial, showSensitive: Boolean) {
+internal fun TransacaoOficialCard(item: TransacaoOficial, showSensitive: Boolean) {
   val transacao = item.transacao
   Card(
     modifier = Modifier
@@ -116,6 +149,11 @@ private fun TransacaoOficialCard(item: TransacaoOficial, showSensitive: Boolean)
       modifier = Modifier.padding(14.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+      RotuloDeFonte(
+        texto = "Oficial",
+        icone = Icons.Rounded.AccountBalance,
+        cor = MaterialTheme.colorScheme.primary,
+      )
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -141,7 +179,7 @@ private fun TransacaoOficialCard(item: TransacaoOficial, showSensitive: Boolean)
           },
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.primary,
+          color = corDoValor(transacao.valorCentavos.compareTo(0L), showSensitive),
         )
       }
       Text(
@@ -189,5 +227,17 @@ private fun AvisoOficialCard(titulo: String, texto: String, tag: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
+  }
+}
+
+/** Ícone e texto: a diferença entre prévia e oficial não depende só da cor. */
+@Composable
+internal fun RotuloDeFonte(texto: String, icone: ImageVector, cor: Color) {
+  Row(
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Icon(icone, contentDescription = null, tint = cor, modifier = Modifier.size(14.dp))
+    Text(texto, style = MaterialTheme.typography.labelSmall, color = cor)
   }
 }

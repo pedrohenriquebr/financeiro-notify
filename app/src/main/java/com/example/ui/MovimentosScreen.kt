@@ -33,9 +33,12 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.MotivoForaDaSoma
 import com.example.domain.Movimento
 import com.example.domain.ResumoMovimentos
-import com.example.ui.theme.AmberReview
-import com.example.ui.theme.AmberReviewContainer
+import com.example.ui.theme.financeiro
 import java.time.YearMonth
+import java.time.ZoneId
+import com.example.domain.FiltroMovimentos
+import com.example.domain.FiltragemMovimentos
+import com.example.data.ConfigCategoriaEntity
 
 @Composable
 fun MovimentosScreen(
@@ -49,7 +52,20 @@ fun MovimentosScreen(
   onToggleSensitive: () -> Unit,
   onAbrirDetalhe: (registroId: String) -> Unit,
   modifier: Modifier = Modifier,
+  filtro: FiltroMovimentos = FiltroMovimentos(),
+  onFiltrar: (FiltroMovimentos) -> Unit = {},
+  categorias: List<ConfigCategoriaEntity> = emptyList(),
 ) {
+  val oficial = fonte == FonteMovimentos.OFICIAIS
+  val contas = if (oficial) {
+    oficiais.resumo?.transacoes.orEmpty()
+      .map { it.transacao.contaId.orEmpty() to (it.conta ?: "Sem conta") }
+      .distinctBy { it.first }
+  } else {
+    state.resumo?.movimentos.orEmpty()
+      .map { it.registro.banco to UiFormatters.rotuloBanco(it.registro.banco) }
+      .distinctBy { it.first }
+  }
   Box(
     modifier = modifier.fillMaxSize(),
     contentAlignment = Alignment.TopCenter,
@@ -65,13 +81,23 @@ fun MovimentosScreen(
         SeletorDeFonte(fonte = fonte, onEscolherFonte = onEscolherFonte)
       }
 
-      item(key = "mes") {
-        val oficial = fonte == FonteMovimentos.OFICIAIS
-        SeletorDeMes(
-          mes = if (oficial) oficiais.mes else state.mes,
-          podeAvancar = if (oficial) oficiais.podeAvancar else state.podeAvancar,
-          onMesAnterior = onMesAnterior,
-          onProximoMes = onProximoMes,
+      if (!filtro.tudo) {
+        item(key = "mes") {
+          SeletorDeMes(
+            mes = if (oficial) oficiais.mes else state.mes,
+            podeAvancar = if (oficial) oficiais.podeAvancar else state.podeAvancar,
+            onMesAnterior = onMesAnterior,
+            onProximoMes = onProximoMes,
+          )
+        }
+      }
+
+      item(key = "filtros") {
+        FiltrosDeMovimentos(
+          filtro = filtro,
+          contas = contas,
+          categorias = categorias,
+          onFiltrar = onFiltrar,
         )
       }
 
@@ -80,6 +106,8 @@ fun MovimentosScreen(
           state = oficiais,
           showSensitive = showSensitive,
           onToggleSensitive = onToggleSensitive,
+          filtro = filtro,
+          categorias = categorias,
         )
         return@LazyColumn
       }
@@ -97,7 +125,8 @@ fun MovimentosScreen(
           ) {
             Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = "Capturas do mês: ${resumo.movimentos.size}",
+                text = (if (state.tudo) "Capturas: " else "Capturas do mês: ") +
+                  resumo.movimentos.size,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
               )
@@ -117,14 +146,31 @@ fun MovimentosScreen(
         if (resumo.movimentos.isEmpty()) {
           item(key = "mes_vazio") { MesVazioCard() }
         } else {
-          items(items = resumo.movimentos, key = { it.registro.id }) { movimento ->
-            CaptureItemCard(
-              record = movimento.registro,
-              showSensitive = showSensitive,
-              nota = notaDoMovimento(movimento),
-              classificacao = movimento.decisao?.let(UiFormatters::rotuloDecisao),
-              onClick = { onAbrirDetalhe(movimento.registro.id) },
-            )
+          val zona = ZoneId.systemDefault()
+          val visiveis =
+            FiltragemMovimentos.previas(resumo.movimentos, filtro, categorias, showSensitive)
+          if (filtro.ativo) {
+            item(key = "resultado_filtrado") {
+              ResultadoFiltradoCard(
+                quantidade = visiveis.size,
+                subtotal = FiltragemMovimentos.subtotalPrevias(visiveis),
+                showSensitive = showSensitive,
+              )
+            }
+          }
+          visiveis.groupBy { FiltragemMovimentos.dia(it, zona) }.forEach { (dia, doDia) ->
+            item(key = "dia_$dia") {
+              CabecalhoDoDia(dia, FiltragemMovimentos.subtotalPrevias(doDia), showSensitive)
+            }
+            items(items = doDia, key = { it.registro.id }) { movimento ->
+              CaptureItemCard(
+                record = movimento.registro,
+                showSensitive = showSensitive,
+                nota = notaDoMovimento(movimento),
+                classificacao = movimento.decisao?.let(UiFormatters::rotuloDecisao),
+                onClick = { onAbrirDetalhe(movimento.registro.id) },
+              )
+            }
           }
         }
       }
@@ -143,12 +189,14 @@ private fun SeletorDeFonte(
         selected = fonte == FonteMovimentos.PREVIAS,
         onClick = { onEscolherFonte(FonteMovimentos.PREVIAS) },
         label = { Text("Prévias") },
+        leadingIcon = iconeDeMarcado(fonte == FonteMovimentos.PREVIAS),
         modifier = Modifier.testTag("fonte_previas_chip"),
       )
       FilterChip(
         selected = fonte == FonteMovimentos.OFICIAIS,
         onClick = { onEscolherFonte(FonteMovimentos.OFICIAIS) },
         label = { Text("Oficiais") },
+        leadingIcon = iconeDeMarcado(fonte == FonteMovimentos.OFICIAIS),
         modifier = Modifier.testTag("fonte_oficiais_chip"),
       )
     }
@@ -165,7 +213,7 @@ private fun SeletorDeFonte(
 }
 
 @Composable
-private fun SeletorDeMes(
+internal fun SeletorDeMes(
   mes: YearMonth,
   podeAvancar: Boolean,
   onMesAnterior: () -> Unit,
@@ -215,13 +263,13 @@ private fun TotaisCard(resumo: ResumoMovimentos, showSensitive: Boolean) {
     ) {
       Surface(
         shape = RoundedCornerShape(6.dp),
-        color = AmberReviewContainer,
+        color = MaterialTheme.financeiro.pendenciaContainer,
       ) {
         Text(
           text = "Prévia, não conciliado",
           style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.SemiBold,
-          color = AmberReview,
+          color = MaterialTheme.financeiro.pendencia,
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
       }
@@ -269,6 +317,7 @@ internal fun LinhaTotal(rotulo: String, centavosComSinal: Long, showSensitive: B
       },
       style = MaterialTheme.typography.titleMedium,
       fontWeight = FontWeight.Bold,
+      color = corDoValor(centavosComSinal.compareTo(0L), showSensitive),
     )
   }
 }

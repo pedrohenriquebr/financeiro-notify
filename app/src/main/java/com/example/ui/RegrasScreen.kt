@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.ConfigRegraEntity
 import com.example.domain.RegraListada
 import com.example.domain.RegrasImportadas
 
@@ -70,6 +71,7 @@ internal fun RegrasCard(onAbrir: () -> Unit) {
 fun RegrasScreen(
   state: RegrasUiState,
   modifier: Modifier = Modifier,
+  showSensitive: Boolean = false,
 ) {
   var busca by rememberSaveable { mutableStateOf("") }
   val visiveis = remember(state.regras, busca) { RegrasImportadas.filtrar(state.regras, busca) }
@@ -87,7 +89,12 @@ fun RegrasScreen(
     ) {
       when {
         state.carregando -> item { Aviso("Carregando…") }
-        state.regras.isEmpty() -> item { Aviso("Nenhuma regra importada.") }
+        state.regras.isEmpty() -> item {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Aviso("Nenhuma regra importada.")
+            BotaoImportar()
+          }
+        }
         else -> {
           item(key = "busca") {
             OutlinedTextField(
@@ -115,7 +122,7 @@ fun RegrasScreen(
             item(key = "sem_resultado") { Aviso("Nenhuma regra corresponde à busca.") }
           }
           items(visiveis, key = { "regra_${it.regra.id}" }) { item ->
-            LinhaRegra(item, state)
+            LinhaRegra(item, state, showSensitive)
           }
         }
       }
@@ -133,7 +140,7 @@ private fun Aviso(texto: String) {
 }
 
 @Composable
-private fun LinhaRegra(item: RegraListada, state: RegrasUiState) {
+private fun LinhaRegra(item: RegraListada, state: RegrasUiState, showSensitive: Boolean) {
   Card(
     modifier = Modifier.fillMaxWidth(),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -151,6 +158,7 @@ private fun LinhaRegra(item: RegraListada, state: RegrasUiState) {
         "${item.natureza} · Prioridade ${item.regra.prioridade} · ${item.tipoPadrao} · " +
           if (item.regra.ativa) "Ativa" else "Inativa"
       )
+      Aviso(condicoesDaRegra(item.regra, state.contas, showSensitive))
       if (item.regra.ativa && state.capturasRecentes > 0) {
         val acertos = state.acertos?.get(item.regra.id)
         Aviso(
@@ -163,4 +171,28 @@ private fun LinhaRegra(item: RegraListada, state: RegrasUiState) {
       }
     }
   }
+}
+
+/** Sinal, faixa (sobre o valor absoluto) e conta, na ordem em que o motor confere. */
+internal fun condicoesDaRegra(
+  regra: ConfigRegraEntity,
+  contas: Map<String, String>,
+  showSensitive: Boolean,
+): String {
+  val sinal = when (regra.sinal) {
+    -1 -> "Só saídas"
+    1 -> "Só entradas"
+    else -> "Entradas e saídas"
+  }
+  fun texto(centavos: Long) = valor(centavos, showSensitive)
+  val min = regra.minCentavos
+  val max = regra.maxCentavos
+  val faixa = when {
+    min != null && max != null -> "de ${texto(min)} a ${texto(max)}"
+    min != null -> "a partir de ${texto(min)}"
+    max != null -> "até ${texto(max)}"
+    else -> "qualquer valor"
+  }
+  val conta = regra.contaId?.let { contas[it] ?: "conta fora do retrato" } ?: "qualquer conta"
+  return "$sinal · $faixa · $conta"
 }

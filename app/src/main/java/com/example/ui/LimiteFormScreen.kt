@@ -14,15 +14,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -49,6 +56,9 @@ import com.example.domain.ModoMetaDiaria
 import com.example.domain.OpcaoCategoria
 import com.example.domain.PeriodoLimite
 
+private val CAMPOS_AVANCADOS =
+  setOf(CampoLimite.META_FIXA, CampoLimite.TETO, CampoLimite.LIMIARES)
+
 /** Criação e edição de um limite, com todos os campos que são gravados. */
 @Composable
 fun LimiteFormScreen(
@@ -62,10 +72,16 @@ fun LimiteFormScreen(
   onExcluir: () -> Unit,
   onCancelar: () -> Unit,
   modifier: Modifier = Modifier,
+  confirmarDescarte: Boolean = false,
+  onDescartar: () -> Unit = {},
+  onContinuar: () -> Unit = {},
 ) {
   val form = edicao.formulario
   val erros = if (edicao.mostrarErros) form.erros() else emptyMap()
   var confirmarExclusao by rememberSaveable { mutableStateOf(false) }
+  var avancadoAberto by rememberSaveable { mutableStateOf(false) }
+  // Um erro nunca fica escondido dentro da seção fechada.
+  val erroNoAvancado = erros.keys.any { it in CAMPOS_AVANCADOS }
 
   Box(
     modifier = modifier
@@ -76,61 +92,117 @@ fun LimiteFormScreen(
     Column(
       modifier = Modifier
         .widthIn(max = 680.dp)
-        .fillMaxSize()
-        .verticalScroll(rememberScrollState())
-        .padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+        .fillMaxSize(),
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = if (form.id == null) "Novo limite" else "Editar limite",
-          style = MaterialTheme.typography.titleLarge,
-          fontWeight = FontWeight.SemiBold,
-          modifier = Modifier.weight(1f),
-        )
-        SensitiveToggleButton(showSensitive = showSensitive, onToggleSensitive = onToggleSensitive)
-      }
-      if (form.metaDesktopId != null) OrigemDaMeta(form)
-
-      SecaoBasico(form, erros, showSensitive, onAlterar)
-      SecaoCategorias(form, configImportada, categorias, onAlterar)
-      SecaoMetaPorDia(form, erros, showSensitive, onAlterar)
-      SecaoAlertas(form, erros, onAlterar)
-
-      if (erros.isNotEmpty()) {
-        TextoDeErro("Há campos para corrigir acima.", Modifier.testTag("limite_erros"))
-      }
-      Button(
-        onClick = onSalvar,
+      Column(
         modifier = Modifier
+          .weight(1f)
           .fillMaxWidth()
-          .heightIn(min = 48.dp)
-          .testTag("salvar_limite_button"),
+          .verticalScroll(rememberScrollState())
+          .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Text("Salvar")
-      }
-      TextButton(
-        onClick = onCancelar,
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("cancelar_limite_button"),
-      ) {
-        Text("Cancelar")
-      }
-      if (form.id != null) {
-        OutlinedButton(
-          onClick = { confirmarExclusao = true },
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = if (form.id == null) "Novo limite" else "Editar limite",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+          )
+          SensitiveToggleButton(showSensitive = showSensitive, onToggleSensitive = onToggleSensitive)
+        }
+        if (form.metaDesktopId != null) OrigemDaMeta(form)
+
+        SecaoBasico(form, erros, showSensitive, onAlterar)
+        SecaoCategorias(form, configImportada, categorias, onAlterar)
+
+        val aberto = avancadoAberto || erroNoAvancado
+        TextButton(
+          onClick = { avancadoAberto = !aberto },
           modifier = Modifier
             .fillMaxWidth()
-            .testTag("excluir_limite_button"),
+            .heightIn(min = 48.dp)
+            .semantics { stateDescription = if (aberto) "Aberto" else "Fechado" }
+            .testTag("limite_avancado_button"),
         ) {
-          Text("Excluir limite", color = MaterialTheme.colorScheme.error)
+          Text("Avançado: meta por dia e alertas", modifier = Modifier.weight(1f))
+          Icon(
+            imageVector = if (aberto) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = null,
+          )
+        }
+        if (aberto) {
+          SecaoMetaPorDia(form, erros, showSensitive, onAlterar)
+          SecaoAlertas(form, erros, onAlterar)
+        }
+
+        if (form.id != null) {
+          OutlinedButton(
+            onClick = { confirmarExclusao = true },
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("excluir_limite_button"),
+          ) {
+            Text("Excluir limite", color = MaterialTheme.colorScheme.error)
+          }
+        }
+      }
+
+      Surface(tonalElevation = 3.dp) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+          if (erros.isNotEmpty()) {
+            TextoDeErro("Há campos para corrigir acima.", Modifier.testTag("limite_erros"))
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(
+              onClick = onCancelar,
+              modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .testTag("cancelar_limite_button"),
+            ) {
+              Text("Cancelar")
+            }
+            Button(
+              onClick = onSalvar,
+              modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .testTag("salvar_limite_button"),
+            ) {
+              Text("Salvar")
+            }
+          }
         }
       }
     }
+  }
+
+  if (confirmarDescarte) {
+    AlertDialog(
+      onDismissRequest = onContinuar,
+      title = { Text("Descartar as alterações?") },
+      text = { Text("O que você mudou neste limite não foi salvo.") },
+      confirmButton = {
+        Button(
+          onClick = onDescartar,
+          modifier = Modifier.testTag("descartar_limite_button"),
+        ) {
+          Text("Descartar")
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = onContinuar,
+          modifier = Modifier.testTag("continuar_limite_button"),
+        ) {
+          Text("Continuar editando")
+        }
+      },
+    )
   }
 
   if (confirmarExclusao) {
@@ -266,6 +338,7 @@ private fun SecaoCategorias(
           "categorias ou importar a configuração em Ajustes.",
         modifier = Modifier.testTag("limite_sem_config_aviso"),
       )
+      BotaoImportar()
       return@SecaoDoFormulario
     }
 
@@ -441,6 +514,7 @@ private fun <T> LinhaDeOpcoes(
         selected = opcao == marcada,
         onClick = { onEscolher(opcao) },
         label = { Text(rotulo(opcao)) },
+        leadingIcon = iconeDeMarcado(opcao == marcada),
         modifier = Modifier.testTag(tag(opcao)),
       )
     }
