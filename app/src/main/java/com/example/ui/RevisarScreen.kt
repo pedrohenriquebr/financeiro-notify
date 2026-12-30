@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,19 +49,43 @@ fun RevisarScreen(
     modifier = modifier.fillMaxSize(),
     contentAlignment = Alignment.TopCenter,
   ) {
-    // Outra pendência começa do topo e sem as escolhas da anterior.
-    key(pendencia?.grupoId) {
+    val largura = Modifier
+      .widthIn(max = 680.dp)
+      .fillMaxSize()
+    if (pendencia == null) {
       Column(
-        modifier = Modifier
-          .widthIn(max = 680.dp)
-          .fillMaxSize()
+        modifier = largura
           .verticalScroll(rememberScrollState())
           .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        if (pendencia == null) {
-          NadaParaRevisarCard(configImportada = state.escolha.configImportada)
-        } else {
+        NadaParaRevisarCard(configImportada = state.escolha.configImportada)
+      }
+    } else {
+      // Outra pendência começa do topo e sem as escolhas da anterior.
+      key(pendencia.grupoId) {
+        SeletorDecisao(
+          registro = pendencia.registro,
+          escolha = state.escolha,
+          decisaoAtual = null,
+          onConfirmar = { natureza, categoria ->
+            onConfirmar(pendencia.registro, natureza, categoria)
+          },
+          onIgnorar = { onIgnorar(pendencia.registro) },
+          modifier = largura,
+          acaoDepois = {
+            TextButton(
+              onClick = { onDecidirDepois(pendencia) },
+              enabled = state.total > 1,
+              modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .testTag("decidir_depois_button"),
+            ) {
+              Text("Decidir depois")
+            }
+          },
+        ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -79,38 +104,25 @@ fun RevisarScreen(
             )
           }
 
+          if (state.decididas > 0) {
+            val sessao = state.decididas + state.total
+            Column(modifier = Modifier.testTag("progresso_sessao")) {
+              TextoSecundario("${state.decididas} de $sessao decididas nesta sessão")
+              LinearProgressIndicator(
+                progress = { state.decididas.toFloat() / sessao },
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
+          }
+
           PendenciaCard(
             pendencia = pendencia,
             showSensitive = showSensitive,
             onAbrirDetalhe = { onAbrirDetalhe(pendencia.registro.id) },
           )
 
-          SeletorDecisao(
-            registro = pendencia.registro,
-            escolha = state.escolha,
-            decisaoAtual = null,
-            onConfirmar = { natureza, categoria ->
-              onConfirmar(pendencia.registro, natureza, categoria)
-            },
-            onIgnorar = { onIgnorar(pendencia.registro) },
-          )
-
-          if (state.total > 1) {
-            TextButton(
-              onClick = { onDecidirDepois(pendencia) },
-              modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .testTag("decidir_depois_button"),
-            ) {
-              Text("Decidir depois")
-            }
-          } else {
-            Text(
-              text = "É a última pendência. Ela continua aqui até você decidir.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+          if (state.total <= 1) {
+            TextoSecundario("É a última pendência. Ela continua aqui até você decidir.")
           }
         }
       }
@@ -171,7 +183,7 @@ internal fun CabecalhoDoAviso(registro: NotificationRecordEntity, showSensitive:
     },
     style = MaterialTheme.typography.headlineSmall,
     fontWeight = FontWeight.Bold,
-    color = MaterialTheme.colorScheme.primary,
+    color = corDoValor(registro.sinal, showSensitive),
   )
   val tipo = UiFormatters.rotuloTipo(registro.tipo)
   Text(
@@ -221,6 +233,7 @@ private fun NadaParaRevisarCard(configImportada: Boolean) {
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        BotaoImportar()
       }
     }
   }
