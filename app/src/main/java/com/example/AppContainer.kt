@@ -15,16 +15,19 @@ import com.example.data.CaptureRepository
 import com.example.data.ConfigImportador
 import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
+import com.example.data.DividasRepository
 import com.example.data.EstadoImportador
 import com.example.data.EstadoRepository
 import com.example.data.FinanceiroDao
 import com.example.data.LembreteAlmocoRepository
 import com.example.data.LimitesRepository
+import com.example.data.PainelRepository
 import com.example.domain.ConteudoCifrado
 import com.example.itau.pdf.PdfBoxTextExtractor
 import com.example.itau.pdf.PdfTextExtractor
 import com.example.sync.CifraDoCanal
 import com.example.sync.CanalAutomatico
+import com.example.sync.DecisaoOutbox
 import com.example.sync.DriveApiClient
 import com.example.sync.DriveAuthManager
 import com.example.sync.EnvioExtrato
@@ -33,6 +36,7 @@ import com.example.sync.SyncEngine
 import com.example.sync.SyncScheduler
 import com.example.trava.TravaPin
 import com.example.trava.TravaPinStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -71,7 +75,7 @@ class AppContainer(context: Context) {
     decisoesDao = database.decisoesDao(),
     decisoesRepository = decisoesRepository,
     // Só é chamada depois que o container está montado.
-    aoImportar = { avisosLimite.reavaliar() },
+    aoImportar = { aposImportar() },
   )
 
   val cifraDoCanal: CifraDoCanal = CifraDoCanal(
@@ -90,9 +94,13 @@ class AppContainer(context: Context) {
     aoLerConfig = cifraDoCanal::registrarDesktop,
   )
 
+  /** Cache do bloco painel do desktop; nenhuma tela o usa ainda. */
+  val painelRepository: PainelRepository = PainelRepository(preferencesStore)
+
   val estadoRepository: EstadoRepository = EstadoRepository(
     dao = database.estadoDao(),
-    aoImportar = { avisosLimite.reavaliar() },
+    aoImportar = { aposImportar() },
+    guardarPainel = painelRepository::aoImportar,
   )
 
   val estadoImportador: EstadoImportador = EstadoImportador(
@@ -102,6 +110,27 @@ class AppContainer(context: Context) {
   )
 
   val limitesRepository: LimitesRepository = LimitesRepository(dao = database.limitesDao())
+
+  val dividasRepository: DividasRepository = DividasRepository(
+    dao = database.periodosLimiteDao(),
+    financeiroDao = dao,
+    decisoesRepository = decisoesRepository,
+    configRepository = configRepository,
+    estadoRepository = estadoRepository,
+    limitesRepository = limitesRepository,
+  )
+
+  private suspend fun aposImportar() {
+    // A dívida não depende de aviso permitido, e a falha dela não impede o alerta.
+    try {
+      dividasRepository.atualizar()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      // Fica para a próxima abertura do app.
+    }
+    avisosLimite.reavaliar()
+  }
 
   val avisosLimite: AvisosLimite = AvisosLimite(
     context = appContext,
@@ -161,6 +190,7 @@ class AppContainer(context: Context) {
     driveApi = driveApiClient,
     garantirPasta = { token -> syncEngine.ensureFolder(token) },
     cifrador = { cifraDoCanal.cifrador(ConteudoCifrado.EVENTOS) },
+    outboxPainel = DecisaoOutbox(preferencesStore, painelRepository::decisoesAceitas),
   )
 
   val envioExtrato: EnvioExtrato = EnvioExtrato(

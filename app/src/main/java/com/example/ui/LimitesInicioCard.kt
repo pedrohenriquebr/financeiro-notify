@@ -54,9 +54,14 @@ internal fun LimitesInicioCard(
           Cabecalho(showSensitive, onToggleSensitive)
           painel.destaqueDoDia?.let { destaque ->
             MetaDoDiaInicio(destaque, showSensitive)
+            // Se também está entre os mais apertados, a dívida aparece lá.
+            val divida = state.dividas[destaque.limite.id]
+            if (divida != null && maisApertados.none { it.limite.id == destaque.limite.id }) {
+              DividaAnterior(divida, showSensitive)
+            }
             HorizontalDivider()
           }
-          MaisApertados(maisApertados, painel, showSensitive)
+          MaisApertados(maisApertados, painel, showSensitive, state.dividas)
         }
       }
     }
@@ -135,6 +140,7 @@ private fun MaisApertados(
   limites: List<ProgressoLimite>,
   painel: PainelLimites,
   showSensitive: Boolean,
+  dividas: Map<String, Long>,
 ) {
   // Com um limite só não há comparação a anunciar.
   if (painel.limites.count { !it.pausado } > 1) {
@@ -173,6 +179,13 @@ private fun MaisApertados(
         progress = { progresso.percentual.coerceAtMost(100) / 100f },
         modifier = Modifier.fillMaxWidth(),
       )
+      dividas[limite.id]?.let {
+        DividaAnterior(
+          centavos = it,
+          showSensitive = showSensitive,
+          modifier = Modifier.testTag("inicio_divida_${limite.id}"),
+        )
+      }
     }
   }
 }

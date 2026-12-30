@@ -11,6 +11,7 @@ import com.example.data.ConfigMetaEntity
 import com.example.data.ConfigOrcamentoEntity
 import com.example.data.ConfigRepository
 import com.example.data.DecisoesRepository
+import com.example.data.DividasRepository
 import com.example.data.EstadoRepository
 import com.example.data.FinanceiroDao
 import com.example.data.LimitesRepository
@@ -32,7 +33,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -46,6 +49,8 @@ data class LimitesUiState(
   /** Inclui as arquivadas. */
   val categorias: List<ConfigCategoriaEntity> = emptyList(),
   val painel: PainelLimites = PainelLimites(),
+  /** Dívida de períodos anteriores por ID de limite; não entra em nenhuma conta do [painel]. */
+  val dividas: Map<String, Long> = emptyMap(),
 )
 
 /** Limite aberto para criar ou editar. */
@@ -68,6 +73,7 @@ class LimitesViewModel(
   private val limitesRepository: LimitesRepository,
   /** Data, hora e fuso do aparelho. */
   private val relogio: () -> ZonedDateTime = { ZonedDateTime.now() },
+  private val dividasRepository: DividasRepository? = null,
 ) : ViewModel() {
 
   private data class Hoje(val data: LocalDate, val zoneId: ZoneId)
@@ -118,24 +124,27 @@ class LimitesViewModel(
 
   /** Único cálculo do painel: a aba Limites e o card do Início coletam este mesmo estado. */
   val uiState: StateFlow<LimitesUiState> = combine(
-    gastos,
-    configuracao,
-    limitesRepository.observarLimites(),
-  ) { (hoje, lancamentos), config, limites ->
-    LimitesUiState(
-      carregando = false,
-      configImportada = config.importada,
-      categorias = config.categorias,
-      painel = CalculoLimites.painel(
-        limites = limites,
-        lancamentos = lancamentos,
+    combine(
+      gastos,
+      configuracao,
+      limitesRepository.observarLimites(),
+    ) { (hoje, lancamentos), config, limites ->
+      LimitesUiState(
+        carregando = false,
+        configImportada = config.importada,
         categorias = config.categorias,
-        orcamento = config.orcamento,
-        metas = config.metas,
-        hoje = hoje.data,
-      ),
-    )
-  }
+        painel = CalculoLimites.painel(
+          limites = limites,
+          lancamentos = lancamentos,
+          categorias = config.categorias,
+          orcamento = config.orcamento,
+          metas = config.metas,
+          hoje = hoje.data,
+        ),
+      )
+    }.onEach { fecharPeriodos() },
+    dividasRepository?.observarDividas() ?: flowOf(emptyMap()),
+  ) { state, dividas -> state.copy(dividas = dividas) }
     .flowOn(Dispatchers.Default)
     .stateIn(
       scope = viewModelScope,
@@ -199,7 +208,44 @@ class LimitesViewModel(
   /** Exclui o limite aberto. */
   fun excluir() {
     val id = edicao?.formulario?.id ?: return
-    gravar("Limite excluído") { limitesRepository.excluir(id) }
+    gravar("Limite excluído") {
+      limitesRepository.excluir(id)
+      dividasRepository?.excluir(id)
+    }
+  }
+
+  fun abaterDivida(limiteId: String, centavos: Long) = registrarAbatimento {
+    if (it.abater(limiteId, centavos)) "Abatimento registrado" else "A dívida mudou. Confira o valor."
+  }
+
+  fun zerarDivida(limiteId: String) = registrarAbatimento {
+    it.zerar(limiteId)
+    "Dívida zerada"
+  }
+
+  private fun registrarAbatimento(acao: suspend (DividasRepository) -> String) {
+    val repository = dividasRepository ?: return
+    viewModelScope.launch {
+      _mensagens.send(
+        try {
+          acao(repository)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          "Não foi possível salvar. Tente de novo."
+        }
+      )
+    }
+  }
+
+  private suspend fun fecharPeriodos() {
+    try {
+      dividasRepository?.atualizar()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      // A tela não depende da dívida; a próxima mudança tenta de novo.
+    }
   }
 
   private fun abrir(formulario: FormularioLimite) {
@@ -230,6 +276,7 @@ class LimitesViewModel(
     private val configRepository: ConfigRepository,
     private val estadoRepository: EstadoRepository,
     private val limitesRepository: LimitesRepository,
+    private val dividasRepository: DividasRepository,
   ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -240,6 +287,7 @@ class LimitesViewModel(
           configRepository = configRepository,
           estadoRepository = estadoRepository,
           limitesRepository = limitesRepository,
+          dividasRepository = dividasRepository,
         ) as T
       }
       throw IllegalArgumentException("ViewModel desconhecido: ${modelClass.name}")

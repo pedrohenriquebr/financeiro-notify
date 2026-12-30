@@ -25,8 +25,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     ConfigRegraEntity::class,
     LembreteAlmocoEntity::class,
     EstadoEventoEntity::class,
+    PeriodoLimiteEntity::class,
   ],
-  version = 11,
+  version = 12,
   exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -36,6 +37,7 @@ abstract class AppDatabase : RoomDatabase() {
   abstract fun estadoDao(): EstadoDao
   abstract fun limitesDao(): LimitesDao
   abstract fun alertasLimiteDao(): AlertasLimiteDao
+  abstract fun periodosLimiteDao(): PeriodosLimiteDao
   abstract fun lembreteAlmocoDao(): LembreteAlmocoDao
 
   companion object {
@@ -352,6 +354,31 @@ abstract class AppDatabase : RoomDatabase() {
       }
     }
 
+    /**
+     * v11 -> v12: só adiciona os períodos dos limites (dívida visível), vazios.
+     * O SQL precisa corresponder a [PeriodoLimiteEntity].
+     */
+    val MIGRATION_11_12 = object : Migration(11, 12) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `periodos_limite` (
+            `limiteId` TEXT NOT NULL,
+            `periodo` TEXT NOT NULL,
+            `inicio` TEXT NOT NULL,
+            `valorCentavos` INTEGER NOT NULL,
+            `categoriaIds` TEXT NOT NULL,
+            `ativo` INTEGER NOT NULL,
+            `fechado` INTEGER NOT NULL,
+            `excessoCentavos` INTEGER NOT NULL,
+            `abatidoCentavos` INTEGER NOT NULL,
+            PRIMARY KEY(`limiteId`, `periodo`, `inicio`)
+          )
+          """.trimIndent()
+        )
+      }
+    }
+
     fun criar(context: Context): AppDatabase {
       return Room.databaseBuilder(
         context.applicationContext,
@@ -369,6 +396,7 @@ abstract class AppDatabase : RoomDatabase() {
           MIGRATION_8_9,
           MIGRATION_9_10,
           MIGRATION_10_11,
+          MIGRATION_11_12,
         )
         .build()
     }

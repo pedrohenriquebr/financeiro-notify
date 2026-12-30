@@ -108,6 +108,32 @@ class EventosSyncMockWebServerTest {
   }
 
   @Test
+  fun `decisao do painel sobe num arquivo proprio e sai da fila uma vez`() = runTest {
+    usarPastaSalva()
+    val outbox = DecisaoOutbox(prefs, { setOf("alerta") })
+    outbox.enfileirar("alerta", "a1", "acao-ficticia", id = "d1")
+    responderPasta()
+    responderIdReservado("file-p")
+    responderUpload("file-p")
+    val motor = EventosSyncEngine(
+      dao = decisoesDao,
+      prefs = prefs,
+      tokenProvider = tokens,
+      driveApi = driveApi,
+      garantirPasta = { syncEngine.ensureFolder(it) },
+      outboxPainel = outbox,
+    )
+
+    val primeiro = motor.enviarPendentes()
+    val segundo = motor.enviarPendentes()
+
+    assertEquals(SyncRunResult.Success(batchesSent = 1, recordsSent = 1), primeiro)
+    assertEquals(SyncRunResult.Success(batchesSent = 0, recordsSent = 0), segundo)
+    assertTrue(outbox.pendentes().isEmpty())
+    assertTrue(corpoDoUpload(requisicoes().last()).contains("\"decisoesPainel\""))
+  }
+
+  @Test
   fun `marca enviado so depois do upload e respeita a ordem por sequencia`() = runTest {
     usarPastaSalva()
     listOf(3L, 1L, 2L).forEach { decisoesDao.inserirEvento(evento(it)) }

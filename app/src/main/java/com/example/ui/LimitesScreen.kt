@@ -56,8 +56,31 @@ fun LimitesScreen(
   modifier: Modifier = Modifier,
   /** Na aba Plano, o orçamento e as metas ficam nas partes próprias. */
   somenteLimites: Boolean = false,
+  onAbaterDivida: (limiteId: String, centavos: Long) -> Unit = { _, _ -> },
+  onZerarDivida: (limiteId: String) -> Unit = {},
 ) {
   val painel = state.painel
+  var abatendo by rememberSaveable { mutableStateOf<String?>(null) }
+  val limiteAbatendo = painel.limites.firstOrNull { it.limite.id == abatendo }?.limite
+  val dividaAbatendo = state.dividas[abatendo]
+  if (limiteAbatendo != null && dividaAbatendo != null) {
+    AbaterDividaDialog(
+      nome = limiteAbatendo.nome,
+      dividaCentavos = dividaAbatendo,
+      showSensitive = showSensitive,
+      onAbater = {
+        onAbaterDivida(limiteAbatendo.id, it)
+        abatendo = null
+      },
+      onZerar = {
+        onZerarDivida(limiteAbatendo.id)
+        abatendo = null
+      },
+      onFechar = { abatendo = null },
+    )
+  }
+  val dividas = state.dividas
+  val onAbrirAbatimento: (String) -> Unit = { abatendo = it }
   Box(
     modifier = modifier.fillMaxSize(),
     contentAlignment = Alignment.TopCenter,
@@ -95,13 +118,13 @@ fun LimitesScreen(
       } else {
         item(key = "novo") { NovoLimite(onCriar) }
         if (painel.destaques.isNotEmpty()) {
-          secaoDeLimites("Dia a dia", painel.destaques, showSensitive, onEditar)
+          secaoDeLimites("Dia a dia", painel.destaques, showSensitive, dividas, onAbrirAbatimento, onEditar)
         }
-        secaoDeLimites("Hoje", painel.hoje, showSensitive, onEditar, "Nenhum limite diário.")
-        secaoDeLimites("Semana", painel.semana, showSensitive, onEditar, "Nenhum limite semanal.")
+        secaoDeLimites("Hoje", painel.hoje, showSensitive, dividas, onAbrirAbatimento, onEditar, textoVazio = "Nenhum limite diário.")
+        secaoDeLimites("Semana", painel.semana, showSensitive, dividas, onAbrirAbatimento, onEditar, textoVazio = "Nenhum limite semanal.")
       }
 
-      secaoDeLimites("Mês", painel.mes, showSensitive, onEditar)
+      secaoDeLimites("Mês", painel.mes, showSensitive, dividas, onAbrirAbatimento, onEditar)
       if (somenteLimites) return@LazyColumn
       if (!state.configImportada) {
         item(key = "sem_config") {
@@ -143,6 +166,8 @@ private fun LazyListScope.secaoDeLimites(
   titulo: String,
   limites: List<ProgressoLimite>,
   showSensitive: Boolean,
+  dividas: Map<String, Long>,
+  onAbater: (limiteId: String) -> Unit,
   onEditar: (Limite) -> Unit,
   textoVazio: String? = null,
 ) {
@@ -157,12 +182,24 @@ private fun LazyListScope.secaoDeLimites(
     }
   }
   items(items = limites, key = { it.limite.id }) { progresso ->
-    LimiteCard(progresso, showSensitive, onClick = { onEditar(progresso.limite) })
+    LimiteCard(
+      progresso = progresso,
+      showSensitive = showSensitive,
+      dividaCentavos = dividas[progresso.limite.id],
+      onAbater = { onAbater(progresso.limite.id) },
+      onClick = { onEditar(progresso.limite) },
+    )
   }
 }
 
 @Composable
-private fun LimiteCard(progresso: ProgressoLimite, showSensitive: Boolean, onClick: () -> Unit) {
+private fun LimiteCard(
+  progresso: ProgressoLimite,
+  showSensitive: Boolean,
+  dividaCentavos: Long?,
+  onAbater: () -> Unit,
+  onClick: () -> Unit,
+) {
   val limite = progresso.limite
   Card(
     onClick = onClick,
@@ -218,6 +255,15 @@ private fun LimiteCard(progresso: ProgressoLimite, showSensitive: Boolean, onCli
         "${progresso.percentual}% • ${UiFormatters.rotuloDiasRestantes(progresso)}"
       )
       limite.prazoMeta?.let { TextoSecundario("Prazo da meta: ${UiFormatters.formatarData(it)}") }
+
+      if (dividaCentavos != null) {
+        DividaAnterior(
+          centavos = dividaCentavos,
+          showSensitive = showSensitive,
+          modifier = Modifier.testTag("limite_divida_${limite.id}"),
+        )
+        BotaoAbaterDivida(limite.id, limite.nome, onAbater)
+      }
 
       if (progresso.categoriasAusentes.isNotEmpty()) {
         val nomes = progresso.categoriasAusentes.joinToString { it.nome }

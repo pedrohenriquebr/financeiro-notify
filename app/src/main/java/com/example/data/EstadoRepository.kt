@@ -7,6 +7,7 @@ import com.example.domain.SaldosOficiais
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonElement
 import java.time.YearMonth
 
 /** Resultado de [EstadoRepository.importarAutomatico]. Só [Importado] grava. */
@@ -28,6 +29,8 @@ class EstadoRepository(
   private val nowProvider: () -> Long = { System.currentTimeMillis() },
   /** Chamado depois de cada retrato gravado, manual ou automático. Falhar nele não desfaz nada. */
   private val aoImportar: suspend () -> Unit = {},
+  /** Recebe o campo "painel" do retrato gravado. Falhar nele não desfaz nada. */
+  private val guardarPainel: suspend (JsonElement?) -> Unit = {},
 ) {
 
   /** null antes da primeira importação. */
@@ -74,7 +77,7 @@ class EstadoRepository(
   /** Troca atômica; em caso de exceção, o retrato anterior permanece. */
   suspend fun importar(novo: EstadoMobileV1) {
     dao.trocarRetrato(meta(novo), contas(novo), transacoes(novo), eventos(novo))
-    avisarImportacao()
+    avisarImportacao(novo)
   }
 
   /**
@@ -87,13 +90,18 @@ class EstadoRepository(
   suspend fun importarAutomatico(novo: EstadoMobileV1): ResultadoImportacaoEstado {
     val resultado =
       dao.trocarRetratoSemConfirmacao(meta(novo), contas(novo), transacoes(novo), eventos(novo))
-    if (resultado == ResultadoImportacaoEstado.Importado) avisarImportacao()
+    if (resultado == ResultadoImportacaoEstado.Importado) avisarImportacao(novo)
     return resultado
   }
 
-  private suspend fun avisarImportacao() {
+  private suspend fun avisarImportacao(novo: EstadoMobileV1) {
+    semDesfazer { guardarPainel(novo.painel) }
+    semDesfazer(aoImportar)
+  }
+
+  private suspend fun semDesfazer(acao: suspend () -> Unit) {
     try {
-      aoImportar()
+      acao()
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
