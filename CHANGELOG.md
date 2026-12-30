@@ -13,7 +13,7 @@ Ao lançar uma versão: atualize `versionName`/`versionCode` em
 ### Corrigido
 
 - Transação do retrato com `origem` 4 (prévia legada em quarentena) passa a ser rotulada "Prévia em quarentena" em Movimentos, em vez de "Oficial"; retrato antigo sem o campo `origem` continua válido e rotulado como antes
-- Limites, card do Início, orçamento do desktop, alertas de limite e lembrete de almoço passam a somar as transações oficiais do retrato importado na janela do limite (categoria/grupo, diário/semanal/mensal). Antes, só a prévia confirmada no celular contava e gasto que só existia no extrato não movia a barra. Prévia já vinculada ao extrato não conta de novo: quem conta é a transação oficial, na data e na categoria dela, sem duplicar. Transferência e receita oficiais continuam fora; estorno em categoria de despesa abate
+- Limites, card do Início, orçamento do desktop, alertas de limite e lembrete de almoço passam a somar as transações oficiais do retrato importado na janela do limite (categoria/grupo, diário/semanal/mensal). Antes, só a prévia confirmada no celular contava e gasto que só existia no extrato não movia a barra. Prévia já vinculada ao extrato não conta de novo: quem conta é a transação oficial, na data e na categoria dela. Prévia sem vínculo continua contando, então uma compra que o app não consegue vincular (ex.: valores iguais em dias próximos) pode contar duas vezes. Transferência e receita oficiais continuam fora; estorno em categoria de despesa abate
 
 ## [1.11.0] - 2026-12-30
 

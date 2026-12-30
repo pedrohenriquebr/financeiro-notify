@@ -19,7 +19,7 @@ object AppChangelog {
       data = "2026-12-30",
       itens = listOf(
         "Prévia legada em quarentena deixa de aparecer como \"Oficial\" em Movimentos e ganha o rótulo próprio",
-        "Limites agora somam as transações oficiais do extrato importado, sem contar duas vezes a compra que você já tinha confirmado no celular",
+        "Limites agora somam as transações oficiais do extrato importado, trocando a compra confirmada no celular pela oficial quando há vínculo entre elas",
       ),
     ),
     Release(

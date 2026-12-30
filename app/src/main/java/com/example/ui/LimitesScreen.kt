@@ -78,8 +78,9 @@ fun LimitesScreen(
         ) {
           TextoSecundario(
             texto = "Confirmado: transações oficiais do extrato importado mais gastos " +
-              "confirmados no celular que ainda não apareceram nele, sem contar duas vezes, " +
-              "pela data da compra ou do lançamento.",
+              "confirmados no celular não vinculados a ele, pela data da compra ou do " +
+              "lançamento. Sem vínculo (ex.: valores iguais em dias próximos), a mesma compra " +
+              "pode contar duas vezes.",
             modifier = Modifier.weight(1f),
           )
           SensitiveToggleButton(
@@ -325,7 +326,7 @@ private fun OrcamentoCard(
         "Nenhum item planejado para este mês na configuração importada."
       } else {
         "Somente leitura. \"Registrado\" soma o oficial do mês e o confirmado no celular que " +
-          "ainda não está no extrato."
+          "não foi vinculado ao extrato."
       }
     )
     itens.forEach { orcamento ->

@@ -139,7 +139,8 @@ object CalculoLimites {
     setOf(MotivoForaDaSoma.MARCADA_PARA_REVISAO, MotivoForaDaSoma.NAO_EFETIVADA)
 
   /**
-   * Gastos confirmados e saídas a revisar. Confirmado soma duas fontes, sem contar duas vezes:
+   * Gastos confirmados e saídas a revisar. Confirmado soma duas fontes; a repetição entre elas só
+   * é evitada quando há vínculo ([VinculoOficial] exige par único):
    *
    * - oficial: transação do retrato do desktop ([oficiais]) que é gasto, pelas regras de
    *   [AnaliseOficial]: transferência e receita ficam fora; sem categoria conhecida, só saídas
