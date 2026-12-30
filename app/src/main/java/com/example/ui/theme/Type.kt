@@ -6,31 +6,16 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Set of Material typography styles to start with
-val Typography =
-  Typography(
-    bodyLarge =
-      TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp,
-      )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    )
-    */
-  )
+private fun estilo(tamanho: Int, linha: Int, peso: FontWeight = FontWeight.Normal) = TextStyle(
+  fontFamily = FontFamily.Default,
+  fontWeight = peso,
+  fontSize = tamanho.sp,
+  lineHeight = linha.sp,
+)
+
+val Typography = Typography(
+  bodyLarge = estilo(16, 24).copy(letterSpacing = 0.5.sp),
+  bodySmall = estilo(13, 18),
+  labelSmall = estilo(12, 16, FontWeight.Medium),
+  titleMedium = estilo(16, 24, FontWeight.SemiBold),
+)
