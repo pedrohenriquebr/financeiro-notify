@@ -8,8 +8,12 @@ import com.example.sync.ExtratoLido
 import com.example.sync.ResultadoEnvioExtrato
 import com.example.ui.importitau.AjustesItau
 import com.example.ui.importitau.ImportarItauViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -32,6 +36,7 @@ class ImportarItauViewModelTest {
 
   private val principal = UnconfinedTestDispatcher()
   private val enviados = mutableListOf<ExtratoLido>()
+  private val viewModels = mutableListOf<ImportarItauViewModel>()
   private val resposta = CompletableDeferred<ResultadoEnvioExtrato>()
   private var tokens: CompletableDeferred<List<Token>> =
     CompletableDeferred(Fixtures.tokens(Fixtures.texto("F04")))
@@ -51,7 +56,7 @@ class ImportarItauViewModelTest {
     ajustes = flowOf(AjustesItau(driveConectado = true, cifraLigada = true)),
     dispatcher = principal,
     dispatcherLeitura = principal,
-  )
+  ).also { viewModels += it }
 
   private suspend fun ImportarItauViewModel.estado() = uiState.first { it.ajustes.cifraLigada }
 
@@ -59,7 +64,15 @@ class ImportarItauViewModelTest {
   fun setUp() = Dispatchers.setMain(principal)
 
   @After
-  fun tearDown() = Dispatchers.resetMain()
+  fun tearDown() {
+    // Cancela e espera os ViewModels antes do resetMain: corrotina viva
+    // retomando no Main durante o reset e a classe de flake do CI #99.
+    viewModels.forEach { it.viewModelScope.cancel() }
+    runBlocking {
+      viewModels.forEach { it.viewModelScope.coroutineContext[Job]?.join() }
+    }
+    Dispatchers.resetMain()
+  }
 
   @Test
   fun `sucesso mostra a previa e so envia depois de confirmar`() = runTest {

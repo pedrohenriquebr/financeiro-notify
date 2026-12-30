@@ -96,14 +96,22 @@ class RevisarViewModelTest {
 
   @After
   fun tearDown() {
-    viewModel.viewModelScope.cancel()
-    db.close()
-    prefsScope.cancel()
-    // Espera o DataStore terminar a escrita em andamento antes de apagar a
-    // pasta: apagar no meio vazava excecao assincrona para o teste seguinte
-    // (flake conhecido que derrubou a release 1.11.0 nos testes unitarios).
-    runBlocking { prefsScope.coroutineContext[Job]?.join() }
-    tempDir.deleteRecursively()
+    // Cancela E ESPERA todos os escopos antes de fechar o banco, apagar a
+    // pasta e resetar o Main. Cancelar sem esperar deixava corrotina de
+    // fundo (Room/DataStore em IO) completar depois e retomar no
+    // Dispatchers.Main concorrente com o resetMain: IllegalStateException
+    // "Dispatchers.Main is used concurrently with setting it" (CI #99,
+    // 2 falhas neste arquivo) e escrita do DataStore no meio da exclusao
+    // da pasta (flake da release 1.11.0). Guardas de lateinit evitam que
+    // um setUp incompleto mascare a falha original no tearDown.
+    if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
+    if (::prefsScope.isInitialized) prefsScope.cancel()
+    runBlocking {
+      if (::viewModel.isInitialized) viewModel.viewModelScope.coroutineContext[Job]?.join()
+      if (::prefsScope.isInitialized) prefsScope.coroutineContext[Job]?.join()
+    }
+    if (::db.isInitialized) db.close()
+    if (::tempDir.isInitialized) tempDir.deleteRecursively()
     Dispatchers.resetMain()
   }
 
