@@ -12,6 +12,7 @@ class PendenciasAjustesTest {
 
   private val emOrdem = AppUiState(
     permissionGranted = true,
+    avisosPermitidos = true,
     driveFolderId = "pasta-ficticia",
   )
 
